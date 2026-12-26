@@ -7,7 +7,7 @@
  * the message feed dragged TipTap, ProseMirror and KaTeX into its chunk for
  * the sake of two constants.
  */
-export { ImageSourceContext } from './image-source-context'
+export { ImageSourceContext, useImageSource, type ImageSourceState } from './images'
 export {
   editorFontOptions,
   editorHighlightOptions,
@@ -23,4 +23,3 @@ export {
 // The scrub itself belongs to the format, not to either surface: the
 // repository runs the same one on documents that never reach a component.
 export { sanitizeDocumentTextStyles } from '@/shared/document-styles'
-export { useImageSource, type ImageSourceState } from './use-image-source'

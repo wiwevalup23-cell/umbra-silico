@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ImageSourceResolver, NoteImageListItem } from '@/shared/contracts'
-import { ImageSourceContext, useImageSource } from '@/ui/document'
+import { ImageSourceContext, useImageSource } from '@/ui/document/images'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import { useTranslation } from '@/ui/i18n/use-translation'
 

@@ -122,10 +122,18 @@ export default [
             {
               // A module with an unguarded interior is a folder, not a module:
               // the first deep import into it re-couples whatever it touches.
-              // Both are reachable only through their barrel.
+              // `document` exposes `index.ts` (full kernel) and `images.ts`
+              // (TipTap-free image context/hook for eager UI like the gallery);
+              // internal files remain closed.
               from: { type: ['app', 'ui', 'editor'] },
               allow: {
                 to: { type: ['document'], internalPath: 'index.ts' },
+              },
+            },
+            {
+              from: { type: ['ui'] },
+              allow: {
+                to: { type: ['document'], internalPath: 'images.ts' },
               },
             },
             {
