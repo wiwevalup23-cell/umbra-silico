@@ -14,6 +14,8 @@ export type NoteOpSummary = {
   createdAt: string
 }
 
+export type NoteAcknowledgement = { noteId: NoteId; remoteRevision: number }
+
 /**
  * Extending the automation port rather than restating its three methods keeps
  * the two from drifting: the event bus is typed against `AutomationEventStore`
@@ -53,7 +55,8 @@ export interface LocalNotesStore extends AutomationEventStore {
    */
   listNoteOpSummaries(noteId: NoteId): Promise<NoteOpSummary[]>
   deleteOps(opIds: readonly string[]): Promise<void>
-  markOpSynced(opId: string): Promise<void>
+  /** True only for a known local operation. Update matching note metadata atomically. */
+  markOpSynced(opId: string, ack?: NoteAcknowledgement): Promise<boolean>
   markOpFailed(opId: string, error: string): Promise<void>
   getCryptoProfile(userId: string): Promise<LocalCryptoProfile | null>
   setCryptoProfile(profile: LocalCryptoProfile): Promise<void>

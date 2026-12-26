@@ -276,14 +276,16 @@ class MemoryNoteRepository implements NoteRepository {
     return this.lastServerRevision
   }
 
-  async markOpSynced(opId: string, remoteRevision: number): Promise<void> {
-    const operation = this.operations.find((candidate) => candidate.opId === opId)
-
-    if (operation) {
-      operation.status = 'synced'
+  async markOpSynced(opId: string, remoteRevision: number, id: NoteId) {
+    const operation = this.operations.find((op) => op.opId === opId && op.noteId === id)
+    if (!operation) return false
+    operation.status = 'synced'
+    const note = this.notes.get(id)
+    if (note?.lastOpId === opId && note.syncStatus !== 'conflict' &&
+      remoteRevision > (note.remoteRevision ?? 0)) {
+      this.notes.set(id, { ...note, syncStatus: 'synced', remoteRevision, baseRemoteRevision: remoteRevision })
     }
-
-    await this.setLastServerRevision(remoteRevision)
+    return true
   }
 
   async markOpFailed(opId: string, error: string): Promise<void> {
@@ -302,17 +304,17 @@ class MemoryNoteRepository implements NoteRepository {
     this.lastServerRevision = Math.max(this.lastServerRevision, remoteRevision)
   }
 
-  async applyRemoteChange(change: RemoteNoteChange): Promise<void> {
+  async applyRemoteChange(change: RemoteNoteChange) {
     this.appliedChanges.push(change)
     this.notes.set(change.noteId, mapRemoteChangeToLocalNote(change))
-    await this.setLastServerRevision(change.serverRevision)
+    return true
   }
 
   async markConflict(
     noteId: NoteId,
     conflict: ConflictRecord,
     remoteChange?: RemoteNoteChange,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const note = this.notes.get(noteId)
 
     if (note) {
@@ -355,6 +357,7 @@ class MemoryNoteRepository implements NoteRepository {
     }
 
     this.conflicts.push(conflict)
+    return true
   }
 }
 
@@ -491,7 +494,9 @@ describe('DefaultSyncEngine', () => {
     })
 
     expect((await repository.getNote(note.id))?.syncStatus).toBe('synced')
-    expect(await repository.getLastServerRevision()).toBe(10)
+    expect((await repository.getNote(note.id))?.remoteRevision).toBe(10)
+    expect(remoteGateway.pullRequests[0].serverRevision).toBe(0)
+    expect(await repository.getLastServerRevision()).toBe(0)
     await engine.stop()
     expect(readBatch).toHaveBeenCalledExactlyOnceWith(50)
   })
@@ -619,7 +624,8 @@ describe('DefaultSyncEngine', () => {
     })
 
     expect((await repository.getNote(noteId))?.syncStatus).toBe('synced')
-    expect(await repository.getLastServerRevision()).toBe(44)
+    expect((await repository.getNote(noteId))?.remoteRevision).toBe(44)
+    expect(await repository.getLastServerRevision()).toBe(0)
     await engine.stop()
     expect(remoteGateway.listenerCount()).toBe(0)
   })

@@ -12,7 +12,7 @@ export type RemoteChangeDecision =
   | { action: 'conflict'; conflict: ConflictRecord }
   | { action: 'skip' }
 
-function extractRemoteNote(change: RemoteNoteChange): LocalNote | null {
+export function extractRemoteNote(change: RemoteNoteChange): LocalNote | null {
   if (
     !change.payload ||
     typeof change.payload !== 'object' ||
@@ -28,7 +28,9 @@ function extractRemoteNote(change: RemoteNoteChange): LocalNote | null {
     return null
   }
 
-  return localNoteSchema.parse(notePayload)
+  const note = localNoteSchema.parse(notePayload)
+  if (note.id !== change.noteId) throw new Error('Remote note ID does not match the snapshot.')
+  return note
 }
 
 function isLocalDirty(note: LocalNote): boolean {
@@ -43,6 +45,7 @@ export function decideRemoteChange(
   localNote: LocalNote | null,
   change: RemoteNoteChange,
   clock: ConflictClock,
+  remoteNote = extractRemoteNote(change),
 ): RemoteChangeDecision {
   if (!localNote) {
     return { action: 'apply' }
@@ -54,25 +57,14 @@ export function decideRemoteChange(
     return { action: 'skip' }
   }
 
-  const remoteNote = extractRemoteNote(change)
-
-  if (localNote.syncStatus === 'conflict') {
+  // Locking erases earlier plaintext operations. A late echo can no longer
+  // be recognised by op ID, and must never recreate a plaintext copy.
+  if (localNote.syncStatus === 'conflict' || (localNote.isLocked && !remoteNote?.isLocked)) {
     return { action: 'skip' }
   }
 
   if (!isLocalDirty(localNote)) {
     return { action: 'apply' }
-  }
-
-  if (remoteNote?.lastOpId && remoteNote.lastOpId === localNote.lastOpId) {
-    return { action: 'apply' }
-  }
-
-  if (
-    change.changedByDeviceId &&
-    change.changedByDeviceId === localNote.deviceId
-  ) {
-    return { action: 'skip' }
   }
 
   return {

@@ -577,7 +577,7 @@ describe('DefaultNoteRepository', () => {
     await repository.markOpFailed(op.opId, 'network down')
     expect(await repository.getPendingOps(10)).toEqual([])
 
-    await repository.markOpSynced(op.opId, 42)
+    await repository.markOpSynced(op.opId, 42, noteId)
     expect(await repository.getPendingOps(10)).toEqual([])
   })
 
@@ -596,7 +596,7 @@ describe('DefaultNoteRepository', () => {
       throw new Error('Expected created note snapshot.')
     }
 
-    await repository.markOpSynced(operationIdSchema.parse('op_repo_1'), 1)
+    await repository.markOpSynced(operationIdSchema.parse('op_repo_1'), 1, noteId)
     if (createdNote.isLocked) {
       throw new Error('Expected plaintext created note snapshot.')
     }

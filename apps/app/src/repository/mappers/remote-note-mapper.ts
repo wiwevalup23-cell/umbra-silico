@@ -28,6 +28,7 @@ export function mapRemoteChangeToLocalNote(change: RemoteNoteChange): LocalNote 
     syncStatus: 'synced',
   })
 
+  if (note.id !== change.noteId) throw new Error('Remote note ID does not match the snapshot.')
   if (note.isLocked) {
     return note
   }

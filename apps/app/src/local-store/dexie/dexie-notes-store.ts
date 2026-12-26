@@ -1,4 +1,4 @@
-import type { LocalNotesStore } from '@/local-store/contracts'
+import type { LocalNotesStore, NoteAcknowledgement } from '@/local-store/contracts'
 import { createDexieDatabase, type SiliconDexieDatabase } from '@/local-store/dexie/dexie-db'
 import {
   assertOperation,
@@ -193,10 +193,25 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.noteOps.bulkDelete([...opIds])
   }
 
-  async markOpSynced(opId: string) {
-    await this.db.noteOps.update(opId, {
-      status: 'synced',
-      lastError: null,
+  async markOpSynced(opId: string, ack?: NoteAcknowledgement) {
+    return this.db.transaction('rw', this.db.notes, this.db.noteOps, async () => {
+      const op = await this.db.noteOps.get(opId)
+      if (!op || (ack && op.noteId !== ack.noteId)) return false
+      if (op.status !== 'synced') {
+        await this.db.noteOps.update(opId, { status: 'synced', lastError: null })
+      }
+      if (ack) {
+        const note = await this.db.notes.get(ack.noteId)
+        if (note?.lastOpId === opId && note.syncStatus !== 'conflict' &&
+          ack.remoteRevision > Math.max(note.remoteRevision ?? 0, note.baseRemoteRevision ?? 0)) {
+          await this.db.notes.update(ack.noteId, {
+            remoteRevision: ack.remoteRevision,
+            baseRemoteRevision: ack.remoteRevision,
+            syncStatus: 'synced',
+          })
+        }
+      }
+      return true
     })
   }
 

@@ -1,4 +1,4 @@
-export type { LocalNotesStore } from './local-notes-store'
+export type { LocalNotesStore, NoteAcknowledgement } from './local-notes-store'
 export type { BinaryBlobStore, ImageBlobKey, LocalImagesStore } from './local-images-store'
 export type {
   StoredAutomationEventRow,

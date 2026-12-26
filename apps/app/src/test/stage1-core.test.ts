@@ -1,6 +1,9 @@
 // @vitest-environment node
 /// <reference types="node" />
+import 'fake-indexeddb/auto'
 import type { DatabaseSync } from 'node:sqlite'
+import type { LocalNotesStore } from '@/local-store/contracts'
+import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SqlBindValue, SqlDatabase } from '@/local-store/sqlite/sqlite-driver'
 import {
@@ -8,7 +11,10 @@ import {
   initializeSqliteNotesStore,
 } from '@/local-store/sqlite/sqlite-notes-store'
 import { DefaultNoteRepository } from '@/repository'
-import { documentV1Contract, noteIdSchema } from '@/shared/contracts'
+import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mapper'
+import { documentV1Contract, noteIdSchema, operationIdSchema, type SyncOperation } from '@/shared/contracts'
+import { applyRemoteChange } from '@/sync/remote-pull'
+import { pushOperation } from '@/sync/remote-push'
 
 // Node 20 can still run the rest of the suite. Native SQLite needs Node 22.13+.
 const sqlite = process.getBuiltinModule('node:sqlite')
@@ -125,5 +131,176 @@ describe.skipIf(!sqlite)('native SQLite notes store', () => {
     })
     expect((await repository.listNoteVersions(id)).map((item) => item.title))
       .toEqual(['Manual', 'Manual', 'Before'])
+  })
+})
+
+const fixedTime = '2026-12-25T12:00:00.000Z'
+const options = { userId: 'test_user', deviceId: 'test_device', clock: () => fixedTime }
+
+describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (adapter) => {
+  let store: LocalNotesStore
+  let close: () => Promise<void>
+  let reopen: () => Promise<LocalNotesStore>
+  let repository: DefaultNoteRepository
+
+  beforeEach(async (context) => {
+    if (adapter === 'SQLite') {
+      if (!sqlite) return context.skip()
+      const database = new TestDatabase()
+      await initializeSqliteNotesStore(database)
+      close = async () => database.db.close()
+      reopen = async () => createSqliteNotesStore(database)
+    } else {
+      const databaseName = crypto.randomUUID()
+      let current: DexieNotesStore | undefined
+      close = async () => current?.db.delete()
+      reopen = async () => {
+        current?.db.close()
+        current = new DexieNotesStore({ databaseName })
+        return current
+      }
+    }
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...options, localStore: store })
+  })
+  afterEach(async () => close?.())
+
+  function echo(op: SyncOperation, serverRevision: number) {
+    return applyRemoteChange({
+      noteRepository: repository,
+      clock: options.clock,
+      change: {
+        changedByDeviceId: op.deviceId,
+        noteId: op.noteId,
+        payload: op.payload,
+        serverRevision,
+      },
+    })
+  }
+
+  function delayPush(operation: SyncOperation) {
+    let finish!: (revision: number) => void
+    const response = new Promise<number>((resolve) => { finish = resolve })
+    const pending = pushOperation({
+      noteRepository: repository,
+      operation,
+      remoteGateway: {
+        pushOperation: () => response,
+        pullSince: async () => [],
+        subscribeToChanges: () => () => undefined,
+      },
+    })
+    return async () => {
+      finish(23)
+      await pending
+    }
+  }
+
+  it.each(['edit', 'lock', 'purge'])('does not replay an old push after %s', async (action) => {
+    const id = await repository.createNote({ title: 'First' })
+    await repository.updateNote(id, { title: 'Second' })
+    const second = (await store.listNoteOps(id)).find((op) => op.type === 'note.update')!
+    const finish = delayPush(second)
+    if (action === 'edit') await repository.updateNote(id, { title: 'Newest' })
+    if (action === 'lock') await repository.lockNote(id, { masterPassword: 'fixture password' })
+    if (action === 'purge') {
+      await repository.deleteNote(id)
+      await repository.purgeNote(id)
+    }
+    const before = await store.getNote(id)
+    const pending = (await store.listPendingOps(20)).filter((op) => op.opId !== second.opId)
+    await finish()
+    expect(await store.getNote(id)).toEqual(before)
+    expect(await store.listPendingOps(20)).toEqual(pending)
+    expect(await repository.getLastServerRevision()).toBe(0)
+    await echo(second, 23)
+    expect(await store.getNote(id)).toEqual(before)
+    expect((await store.listAllNotes()).length).toBe(action === 'purge' ? 0 : 1)
+    if (action === 'lock') {
+      expect(await store.searchNoteIds('Second')).toEqual([])
+      expect(await store.listNoteOps(id)).toHaveLength(1)
+    }
+  })
+
+  it('acknowledges a locked edit once without closing its live session', async () => {
+    const id = await repository.createNote({ title: 'Draft' })
+    const credentials = { masterPassword: 'fixture password' }
+    await repository.lockNote(id, credentials)
+    await repository.unlockNoteForSession(id, credentials)
+    await repository.updateNote(id, { title: 'In session' })
+    const edit = (await store.listNoteOps(id)).find((op) => op.type === 'note.update')!
+    const finish = delayPush(edit)
+    await echo(edit, 24)
+    await finish()
+    await echo(edit, 24)
+    expect(await store.getNote(id)).toMatchObject({
+      localRevision: 3, remoteRevision: 24, baseRemoteRevision: 24, syncStatus: 'synced',
+      isLocked: true, title: null, document: null,
+    })
+    expect((await store.listPendingOps(10)).map((op) => op.type)).toEqual(['note.lock'])
+    await expect(repository.updateNote(id, { title: 'Still open' })).resolves.toBe(4)
+    expect(await store.getNote(id)).toMatchObject({ baseRemoteRevision: 24, isLocked: true })
+  })
+
+  it('rechecks the local revision when a peer change races a save', async () => {
+    const id = await repository.createNote({ title: 'Initial' })
+    const [first] = await store.listNoteOps(id)
+    await delayPush(first)()
+    const note = (await store.getNote(id))!
+    if (note.isLocked) throw new Error('Expected a plaintext note')
+    const peer = {
+      ...note, lastOpId: operationIdSchema.parse('op_peer'), title: 'Peer',
+    }
+    const apply = repository.applyRemoteChange.bind(repository)
+    vi.spyOn(repository, 'applyRemoteChange').mockImplementationOnce(async (...args) => {
+      await repository.updateNote(id, { title: 'Local edit' })
+      return apply(...args)
+    })
+    const result = await applyRemoteChange({
+      noteRepository: repository,
+      clock: options.clock,
+      change: {
+        noteId: id, changedByDeviceId: first.deviceId, serverRevision: 25,
+        payload: mapLocalNoteToSyncPayload(peer),
+      },
+    })
+    expect(result).toBe('conflict')
+    expect(await store.getNote(id)).toMatchObject({ title: 'Local edit', syncStatus: 'conflict' })
+    expect(await store.listAllNotes()).toHaveLength(2)
+  })
+
+  it('does not restore a pre-lock echo after the locked note was purged', async () => {
+    const id = await repository.createNote({ title: 'Private' })
+    const [first] = await store.listNoteOps(id)
+    await repository.lockNote(id, { masterPassword: 'fixture password' })
+    await repository.deleteNote(id)
+    await repository.purgeNote(id)
+    expect(await echo(first, 30)).toBe('skipped')
+    expect(await store.getNote(id)).toBeNull()
+  })
+
+  it('reconsiders a conflict when a newer ACK wins the queue', async () => {
+    const id = await repository.createNote({ title: 'Local' })
+    const [first] = await store.listNoteOps(id)
+    const note = (await store.getNote(id))!
+    if (note.isLocked) throw new Error('Expected a plaintext note')
+    const mark = repository.markConflict.bind(repository)
+    vi.spyOn(repository, 'markConflict').mockImplementationOnce(async (...args) => {
+      await delayPush(first)()
+      return mark(...args)
+    })
+    const result = await applyRemoteChange({
+      noteRepository: repository,
+      clock: options.clock,
+      change: {
+        noteId: id, changedByDeviceId: first.deviceId, serverRevision: 22,
+        payload: mapLocalNoteToSyncPayload({
+          ...note, lastOpId: operationIdSchema.parse('peer'), title: 'Old peer change',
+        }),
+      },
+    })
+    expect(result).toBe('skipped')
+    expect(await store.getNote(id)).toMatchObject({ syncStatus: 'synced', remoteRevision: 23 })
+    expect(await store.listAllNotes()).toHaveLength(1)
   })
 })
