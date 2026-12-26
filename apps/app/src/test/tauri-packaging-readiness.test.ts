@@ -32,6 +32,7 @@ describe('phase 12 Tauri desktop packaging readiness', () => {
       resizable: true,
       theme: 'Light',
       title: 'Umbra Silico',
+      visible: false,
       width: 1200,
     })
     expect((tauriConfig as { identifier?: string }).identifier).toBe(
@@ -157,6 +158,19 @@ describe('phase 12 Tauri desktop packaging readiness', () => {
     expect(libRs).toContain('tauri_plugin_fs::init()')
     expect(libRs).toContain('pool.begin()')
     expect(libRs).toContain('execute_sqlite_transaction')
+  })
+
+  it('hardens the desktop shell against multi-instance launches, oversized windows and WebKitGTK crashes', () => {
+    const cargoToml = readFileSync('src-tauri/Cargo.toml', 'utf8')
+    const libRs = readFileSync('src-tauri/src/lib.rs', 'utf8')
+
+    expect(cargoToml).toContain('tauri-plugin-single-instance')
+    expect(cargoToml).toContain('webkit2gtk')
+    expect(libRs).toContain('tauri_plugin_single_instance::init')
+    expect(libRs).toContain('fit_window_to_monitor')
+    expect(libRs).toContain('keep_webkit_off_accessibility_bus')
+    expect(libRs).toContain('reload_after_web_process_crash')
+    expect(libRs).toContain('window.show()')
   })
 
   it('ships no secret-vault plugin, since nothing ever used one', () => {
