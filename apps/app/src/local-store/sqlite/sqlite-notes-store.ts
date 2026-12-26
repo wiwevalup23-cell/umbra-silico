@@ -396,6 +396,13 @@ export class SqliteNotesStore implements LocalNotesStore {
     return row.total
   }
 
+  async isOpPending(opId: string) {
+    const rows = await this.db.select<{ pending: number }>(
+      "select 1 as pending from note_ops where op_id = $1 and status = 'pending'", [opId],
+    )
+    return rows.length > 0
+  }
+
   async listPendingOps(limit: number) {
     if (limit <= 0) return []
     // Include the cutoff timestamp in full. Both probes use the existing
@@ -482,7 +489,7 @@ export class SqliteNotesStore implements LocalNotesStore {
        set status = $1,
            last_error = $2,
            attempt_count = attempt_count + 1
-       where op_id = $3`,
+       where op_id = $3 and status = 'pending'`,
       ['failed', error, opId],
     )
   }

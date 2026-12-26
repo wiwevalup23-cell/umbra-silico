@@ -15,6 +15,7 @@ import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mappe
 import { documentV1Contract, noteIdSchema, operationIdSchema, type SyncOperation } from '@/shared/contracts'
 import { applyRemoteChange } from '@/sync/remote-pull'
 import { pushOperation } from '@/sync/remote-push'
+import { DefaultSyncEngine } from '@/sync'
 
 // Node 20 can still run the rest of the suite. Native SQLite needs Node 22.13+.
 const sqlite = process.getBuiltinModule('node:sqlite')
@@ -175,6 +176,33 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     repository = new DefaultNoteRepository({ ...options, localStore: store })
   })
   afterEach(async () => close?.())
+
+  it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {
+    const id = await repository.createNote({ title: 'Private' })
+    await repository.updateNote(id, { title: 'Edited' })
+    const sent: string[] = []
+    const engine = new DefaultSyncEngine({
+      noteRepository: repository,
+      networkState: { getState: () => 'online', subscribe: () => () => undefined },
+      remoteGateway: {
+        pushOperation: async (operation) => {
+          sent.push(operation.type)
+          if (sent.length === 1) {
+            await repository.lockNote(id, { masterPassword: 'fixture password' })
+            engine.requestSync('outbox-change')
+          }
+          return sent.length
+        },
+        pullSince: async () => [],
+        subscribeToChanges: () => () => undefined,
+      },
+    })
+    await engine.start()
+    await engine.whenSettled()
+    expect(sent).toEqual(['note.create', 'note.lock'])
+    expect(await store.getNote(id)).toMatchObject({ isLocked: true, syncStatus: 'synced' })
+    await engine.stop()
+  })
 
   it.each([0, -3600000])('orders writes across reopen with clock offset %i ms', async (offset) => {
     const ids = ['op_start', 'op_z', 'op_a']

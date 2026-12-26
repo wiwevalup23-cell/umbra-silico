@@ -1081,6 +1081,12 @@ export class DefaultNoteRepository implements NoteRepository {
     return this.localStore.countPendingOps()
   }
 
+  isOpPending(noteId: NoteId, opId: string) {
+    // A concurrent lock removes the prefetched plaintext operations.
+    // Wait for that local write, then release the queue before any network I/O.
+    return this.noteWrites.run(noteId, () => this.localStore.isOpPending(opId))
+  }
+
   getPendingOps(limit: number) {
     return this.localStore.listPendingOps(limit)
   }
@@ -1572,6 +1578,7 @@ export function createUnavailableNoteRepository(): NoteRepository {
     getLastServerRevision: () => Promise.resolve(0),
     getNote: () => Promise.resolve(null),
     countPendingOps: () => Promise.resolve(0),
+    isOpPending: () => Promise.resolve(false),
     getPendingOps: () => Promise.resolve([]),
     lockNote: fail,
     markConflict: fail,

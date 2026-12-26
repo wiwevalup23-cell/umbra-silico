@@ -160,6 +160,10 @@ export class DexieNotesStore implements LocalNotesStore {
     return this.db.noteOps.where('status').equals('pending').count()
   }
 
+  async isOpPending(opId: string) {
+    return (await this.db.noteOps.get(opId))?.status === 'pending'
+  }
+
   async listPendingOps(limit: number) {
     const rows = await this.db.noteOps
       .where('status')
@@ -215,16 +219,14 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async markOpFailed(opId: string, error: string) {
-    const row = await this.db.noteOps.get(opId)
-
-    if (!row) {
-      return
-    }
-
-    await this.db.noteOps.update(opId, {
-      status: 'failed',
-      lastError: error,
-      attemptCount: row.attemptCount + 1,
+    await this.db.transaction('rw', this.db.noteOps, async () => {
+      const row = await this.db.noteOps.get(opId)
+      if (row?.status !== 'pending') return
+      await this.db.noteOps.update(opId, {
+        status: 'failed',
+        lastError: error,
+        attemptCount: row.attemptCount + 1,
+      })
     })
   }
 

@@ -86,6 +86,7 @@ export interface NoteRepository {
   restoreNoteVersion(noteId: NoteId, opId: string): Promise<void>
 
   countPendingOps(): Promise<number>
+  isOpPending(noteId: NoteId, opId: string): Promise<boolean>
   getPendingOps(limit: number): Promise<SyncOperation[]>
   getLastServerRevision(): Promise<number>
   /** Acknowledge only a known local operation. Never replay its snapshot. */

@@ -58,9 +58,11 @@ export async function pullRemoteChanges({
   limit = 500,
   noteRepository,
   remoteGateway,
+  shouldContinue = () => true,
   sinceRevision,
 }: RemotePullDependencies & {
   limit?: number
+  shouldContinue?: () => boolean
   sinceRevision: number
 }): Promise<RemotePullResult> {
   const changes = await remoteGateway.pullSince(sinceRevision, limit)
@@ -70,6 +72,7 @@ export async function pullRemoteChanges({
   let nextRevision: number | null = null
 
   for (const change of changes) {
+    if (!shouldContinue()) break
     const result = await applyRemoteChange({
       change,
       clock,
