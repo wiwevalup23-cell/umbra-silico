@@ -14,6 +14,7 @@ import 'katex/dist/katex.min.css'
 // The editing surface, and the contracts the app fulfils for it.
 export { EditorShell, type EditorShellProps } from './EditorShell'
 export type {
+  EditorSaveFailure,
   EditorShellApi,
   ImportImageHandler,
   ImportedImageInfo,

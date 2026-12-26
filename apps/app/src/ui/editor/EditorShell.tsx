@@ -4,6 +4,7 @@ import type { ImageSourceResolver } from '@/shared/contracts/image'
 import type { NoteId, PlaintextLocalNote } from '@/shared/contracts/note'
 import {
   NoteEditor,
+  type EditorSaveFailure,
   type EditorShellApi,
   type ImportImageHandler,
 } from './NoteEditor'
@@ -17,6 +18,7 @@ export type EditorShellProps = {
   editorApiRef?: { current: EditorShellApi | null }
   imageResolver?: ImageSourceResolver | null
   onImportImage?: ImportImageHandler | null
+  onSaveError?: ((failure: EditorSaveFailure) => void) | null
   /**
    * The element that scrolls the editor, which the workspace owns and the
    * editor fills. The block handle tracks the caret and so has to know when
@@ -42,6 +44,7 @@ export function EditorShell({
   editorApiRef,
   imageResolver = null,
   onImportImage = null,
+  onSaveError = null,
   scrollContainerRef,
 }: EditorShellProps) {
   const { t } = useTranslation()
@@ -56,6 +59,7 @@ export function EditorShell({
         onChangeDocument={onChangeDocument}
         onChangeTitle={onChangeTitle}
         onImportImage={onImportImage}
+        onSaveError={onSaveError}
         scrollContainerRef={scrollContainerRef}
       />
     </article>

@@ -209,6 +209,14 @@ export const en = {
   'editor.latexExpression': 'LaTeX expression',
   'editor.dismissMessage': 'Dismiss message',
   'editor.createNote': 'Create a note',
+  'editor.saveFailedNotice': 'Could not save the latest changes yet. Keep this note open or retry saving.',
+  'editor.retrySave': 'Retry save',
+  'editor.unmountSaveFailed': 'The latest changes to the previous note could not be saved.',
+  'editor.unsavedDialogTitle': 'Unsaved changes',
+  'editor.unsavedDialogHeading': 'Could not save your latest changes',
+  'editor.unsavedDialogDescription': 'Saving failed before leaving this note. Retry saving, stay to keep your draft, or leave without saving it.',
+  'editor.stayOnNote': 'Stay on note',
+  'editor.leaveWithoutSaving': 'Leave without saving',
 
   // Page status -------------------------------------------------------------
   'status.none': 'No status',

@@ -1,8 +1,13 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import type { FolderId, NoteDetail, NoteId, NoteListItem } from '@/shared/contracts'
 import { noteTemplates, type NoteTemplateId } from '@/shared/note-templates'
-import { ConfirmationDialog, PromptDialog } from '@/ui/components/silicon'
+import {
+  ConfirmationDialog,
+  PromptDialog,
+  RetroDialogShell,
+} from '@/ui/components/silicon'
 import { LockModal } from '@/ui/components/notes/LockModal'
+import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import type { FoldersViewModel } from '@/viewmodel'
 import { customBackgroundValue } from '@/shared/backgrounds'
 import {
@@ -43,6 +48,13 @@ const BackupPanel = lazy(async () => ({
   default: (await import('@/ui/components/silicon/BackupPanel')).BackupPanel,
 }))
 
+export type UnsavedDraftPrompt = {
+  isRetrying: boolean
+  onDiscard: () => void
+  onRetry: () => void
+  onStay: () => void
+}
+
 export type WorkspaceDialogsProps = {
   activeNote: NoteDetail | null
   allNotes: NoteListItem[]
@@ -58,6 +70,7 @@ export type WorkspaceDialogsProps = {
   onOpenNote: (noteId: NoteId) => void
   onMoveNote: (noteId: NoteId, folderId: FolderId | null) => Promise<boolean>
   onOpenTrash: () => void
+  unsavedPrompt?: UnsavedDraftPrompt | null
 }
 
 /**
@@ -78,8 +91,10 @@ export function WorkspaceDialogs({
   onOpenNote,
   onOpenTrash,
   onMoveNote,
+  unsavedPrompt = null,
 }: WorkspaceDialogsProps) {
   const { t } = useTranslation()
+  const retrySaveButtonRef = useRef<HTMLButtonElement>(null)
   const overlay = useWorkspaceOverlay()
   const { close, open } = useOverlayActions()
   const lockModalViewModel = useLockModalViewModel()
@@ -330,6 +345,52 @@ export function WorkspaceDialogs({
           settings={settings}
           updateSetting={updateSetting}
         />
+      ) : null}
+      {unsavedPrompt ? (
+        <RetroDialogShell
+          className="sn-modal--confirm"
+          closeDisabled={unsavedPrompt.isRetrying}
+          describedBy="sn-unsaved-dialog-description"
+          initialFocusRef={retrySaveButtonRef}
+          labelledBy="sn-unsaved-dialog-title"
+          onClose={unsavedPrompt.onStay}
+          title={t('editor.unsavedDialogTitle')}
+        >
+          <div className="sn-confirm-dialog" role="alert">
+            <span className="sn-modal-icon sn-modal-icon--danger" aria-hidden="true">
+              <UiIcon name="save" />
+            </span>
+            <div>
+              <h3 id="sn-unsaved-dialog-heading">{t('editor.unsavedDialogHeading')}</h3>
+              <p id="sn-unsaved-dialog-description">{t('editor.unsavedDialogDescription')}</p>
+            </div>
+          </div>
+          <div className="sn-modal-actions sn-confirm-dialog__actions">
+            <button
+              disabled={unsavedPrompt.isRetrying}
+              onClick={unsavedPrompt.onStay}
+              type="button"
+            >
+              {t('editor.stayOnNote')}
+            </button>
+            <button
+              disabled={unsavedPrompt.isRetrying}
+              onClick={unsavedPrompt.onRetry}
+              ref={retrySaveButtonRef}
+              type="button"
+            >
+              {unsavedPrompt.isRetrying ? t('state.badgeSaving') : t('editor.retrySave')}
+            </button>
+            <button
+              className="sn-danger-button"
+              disabled={unsavedPrompt.isRetrying}
+              onClick={unsavedPrompt.onDiscard}
+              type="button"
+            >
+              {t('editor.leaveWithoutSaving')}
+            </button>
+          </div>
+        </RetroDialogShell>
       ) : null}
     </Suspense>
   )
