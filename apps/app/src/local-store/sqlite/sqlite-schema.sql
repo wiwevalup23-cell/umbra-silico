@@ -111,6 +111,9 @@ on folders (parent_folder_id);
 create index if not exists note_ops_status_idx
 on note_ops (status, created_at);
 
+create index if not exists note_ops_note_created_idx
+on note_ops (note_id, created_at desc);
+
 create index if not exists images_note_idx
 on images (note_id, deleted_at);
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { LiveQuery, NoteRepository } from '@/repository/contracts'
 import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mapper'
 import { mapRemoteChangeToLocalNote } from '@/repository/mappers/remote-note-mapper'
@@ -264,6 +264,10 @@ class MemoryNoteRepository implements NoteRepository {
     throw new Error('Not implemented in sync engine tests.')
   }
 
+  async countPendingOps(): Promise<number> {
+    return this.operations.filter((operation) => operation.status === 'pending').length
+  }
+
   async getPendingOps(limit: number): Promise<SyncOperation[]> {
     return this.operations.filter((operation) => operation.status === 'pending').slice(0, limit)
   }
@@ -404,10 +408,60 @@ class FakeRemoteGateway implements SupabaseRemoteGateway {
 }
 
 describe('DefaultSyncEngine', () => {
+  it.each([0, 51, 1001])('reports all %i pending operations without loading a batch', async (size) => {
+    const note = makeNote(noteId, 'Draft', 'Test')
+    const operations = Array.from({ length: size + 2 }, (_, i) => ({
+      ...makeOperation(note),
+      opId: operationIdSchema.parse('op_' + i),
+    }))
+    operations[0].status = 'synced'
+    operations[1].status = 'failed'
+    const repository = new MemoryNoteRepository([note], operations)
+    const readBatch = vi.spyOn(repository, 'getPendingOps')
+    const engine = new DefaultSyncEngine({
+      networkState: new ManualNetworkStateMonitor('offline'),
+      noteRepository: repository,
+      remoteGateway: new FakeRemoteGateway(),
+      outboxLimit: 50,
+    })
+    await engine.start()
+    expect(engine.getStatus().pendingOperations).toBe(size)
+    operations[0].status = 'pending'
+    engine.requestSync('outbox-change')
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size + 1))
+    operations[0].status = 'syncing'
+    engine.requestSync('manual')
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size))
+    expect(engine.getStatus().status).toBe('offline')
+    await engine.stop()
+    expect(readBatch).not.toHaveBeenCalled()
+  })
+
+  it('ignores an offline count that finishes after a newer refresh', async () => {
+    const repository = new MemoryNoteRepository()
+    const engine = new DefaultSyncEngine({
+      networkState: new ManualNetworkStateMonitor('offline'),
+      noteRepository: repository,
+      remoteGateway: new FakeRemoteGateway(),
+    })
+    await engine.start()
+    let finish!: (count: number) => void
+    const older = new Promise<number>((resolve) => { finish = resolve })
+    vi.spyOn(repository, 'countPendingOps').mockReturnValueOnce(older).mockResolvedValueOnce(2)
+    engine.requestSync('outbox-change')
+    engine.requestSync('manual')
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(2))
+    finish(1)
+    await older
+    expect(engine.getStatus().pendingOperations).toBe(2)
+    await engine.stop()
+  })
+
   it('sleeps offline, then pushes durable outbox operations after reconnect', async () => {
     const note = makeNote(noteId, 'Offline draft', 'Local text')
     const operation = makeOperation(note)
     const repository = new MemoryNoteRepository([note], [operation])
+    const readBatch = vi.spyOn(repository, 'getPendingOps')
     const remoteGateway = new FakeRemoteGateway()
     const networkState = new ManualNetworkStateMonitor('offline')
     const engine = new DefaultSyncEngine({
@@ -439,6 +493,7 @@ describe('DefaultSyncEngine', () => {
     expect((await repository.getNote(note.id))?.syncStatus).toBe('synced')
     expect(await repository.getLastServerRevision()).toBe(10)
     await engine.stop()
+    expect(readBatch).toHaveBeenCalledExactlyOnceWith(50)
   })
 
   it('retries outbox pushes with injected backoff before marking success', async () => {

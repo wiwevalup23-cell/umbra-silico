@@ -11,6 +11,8 @@ import {
   type PlaintextLocalNote,
 } from '@/shared/contracts'
 import { EditorShell } from '@/ui/editor'
+import type { Editor } from '@tiptap/core'
+import { TranslationProvider } from '@/ui/i18n/TranslationProvider'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -58,22 +60,25 @@ function noteAt(revision: number, text: string): PlaintextLocalNote {
   }
 }
 
-function renderEditor(note: PlaintextLocalNote) {
+function renderEditor(note: PlaintextLocalNote, locale: 'en' | 'ru' = 'en') {
   const container = document.createElement('div')
 
   document.body.append(container)
 
   const root = createRoot(container)
   const onChangeDocument = vi.fn(async () => note.localRevision + 1)
+  const onChangeTitle = vi.fn(async () => note.localRevision + 2)
 
   function show(next: PlaintextLocalNote) {
     act(() => {
       root.render(
-        <EditorShell
-          note={next}
-          onChangeDocument={onChangeDocument}
-          onChangeTitle={vi.fn(async () => next.localRevision + 1)}
-        />,
+        <TranslationProvider locale={locale}>
+          <EditorShell
+            note={next}
+            onChangeDocument={onChangeDocument}
+            onChangeTitle={onChangeTitle}
+          />
+        </TranslationProvider>,
       )
     })
   }
@@ -87,7 +92,7 @@ function renderEditor(note: PlaintextLocalNote) {
     container.remove()
   })
 
-  return { container, onChangeDocument, root: root as Root, show }
+  return { container, onChangeDocument, onChangeTitle, root: root as Root, show }
 }
 
 function bodyText(container: HTMLElement): string {
@@ -95,6 +100,51 @@ function bodyText(container: HTMLElement): string {
 }
 
 describe('a document arriving while the editor is open', () => {
+  it('does not rewind the revision or title on a late delivery', () => {
+    const { container, show } = renderEditor(noteAt(4, 'Original'))
+    show({ ...noteAt(6, 'Current'), title: 'Current name' })
+    show({ ...noteAt(4, 'Old'), title: 'Old name' })
+    show({ ...noteAt(5, 'Delayed'), title: 'Delayed name' })
+    expect(bodyText(container)).toBe('Current')
+    expect(container.querySelector<HTMLTextAreaElement>('#sn-editor-title')?.value).toBe('Current name')
+  })
+
+  it.each(['Ctrl+S', 'blur', 'switch'])('flushes both drafts on %s using the original id', async (action) => {
+    const { container, show, onChangeDocument, onChangeTitle } = renderEditor(
+      noteAt(4, 'Original'), action === 'blur' ? 'ru' : 'en',
+    )
+    const input = container.querySelector<HTMLTextAreaElement>('#sn-editor-title')!
+    const body = container.querySelector<HTMLElement & { editor: Editor }>('.sn-tiptap-prosemirror')!
+    act(() => {
+      input.focus()
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(input, 'Draft')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      body.editor.commands.setContent('<p>New body</p>')
+    })
+    expect(onChangeTitle).not.toHaveBeenCalled()
+    expect(onChangeDocument).not.toHaveBeenCalled()
+    if (action === 'switch') {
+      show({ ...noteAt(1, 'Another note'), id: noteIdSchema.parse('another_note') })
+      expect(bodyText(container)).toBe('Another note')
+    } else {
+      await act(async () => {
+        if (action === 'blur') {
+          input.blur()
+          body.dispatchEvent(new FocusEvent('focus'))
+          body.dispatchEvent(new FocusEvent('blur'))
+        } else {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+        }
+      })
+    }
+    expect(onChangeTitle).toHaveBeenCalledExactlyOnceWith(noteId, 'Draft')
+    expect(onChangeDocument).toHaveBeenCalledExactlyOnceWith(
+      noteId,
+      expect.objectContaining({ content: expect.objectContaining({ type: 'doc' }) }),
+    )
+    expect(JSON.stringify(onChangeDocument.mock.calls)).toContain('New body')
+  })
+
   it('shows the note it was opened with', () => {
     const { container } = renderEditor(noteAt(4, 'As stored'))
 

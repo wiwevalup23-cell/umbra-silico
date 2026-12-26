@@ -67,6 +67,7 @@ export class DefaultSyncEngine implements SyncEngine {
   private readonly sleep?: SyncSleep
   private networkUnsubscribe: NetworkStateUnsubscribe | null = null
   private pendingSyncReason: SyncReason | null = null
+  private pendingCountRequest = 0
   private realtimeUnsubscribe: SyncEngineUnsubscribe | null = null
   private running = false
   private syncing = false
@@ -145,6 +146,12 @@ export class DefaultSyncEngine implements SyncEngine {
       this.setStatus({
         lastError: null,
         status: 'offline',
+      })
+      // No push will finish to update the badge while disconnected.
+      void this.refreshPendingOperations().catch((error: unknown) => {
+        if (this.running && !isOnline(this.networkState.getState())) {
+          this.setStatus({ lastError: errorToString(error) })
+        }
       })
       return
     }
@@ -306,10 +313,11 @@ export class DefaultSyncEngine implements SyncEngine {
   }
 
   private async refreshPendingOperations(): Promise<void> {
-    const pendingOperations = await this.noteRepository.getPendingOps(this.outboxLimit)
-    this.setStatus({
-      pendingOperations: pendingOperations.length,
-    })
+    const request = ++this.pendingCountRequest
+    const pendingOperations = await this.noteRepository.countPendingOps()
+    if (request === this.pendingCountRequest) {
+      this.setStatus({ pendingOperations })
+    }
   }
 
   private setStatus(patch: Partial<SyncStatusSnapshot>): void {

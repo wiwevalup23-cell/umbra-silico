@@ -502,6 +502,10 @@ class MemorySqlDatabase implements SqlDatabase {
     }
 
     if (normalized.includes('from note_ops') && normalized.includes('where status = $1')) {
+      if (normalized.startsWith('select count(*) as total')) {
+        const total = [...this.noteOps.values()].filter((row) => row.status === bindValues[0]).length
+        return [{ total }] as unknown as TRow[]
+      }
       const limit = Number(bindValues[1])
       return [...this.noteOps.values()]
         .filter((row) => row.status === bindValues[0])
@@ -945,12 +949,16 @@ describe.each(harnesses)('$name contract', (harness) => {
       const note = makeNote('note_ops', 'Ops')
       const op = makeOperation('op_status', note.id)
 
+      expect(await store.countPendingOps()).toBe(0)
       await store.putNoteWithOp(note, op)
+      expect(await store.countPendingOps()).toBe(1)
       await store.markOpFailed(op.opId, 'network down')
 
       expect(await store.listPendingOps(10)).toEqual([])
+      expect(await store.countPendingOps()).toBe(0)
 
       await store.markOpSynced(op.opId)
+      expect(await store.countPendingOps()).toBe(0)
       await store.setSyncState('notes:last_server_revision', '42')
 
       expect(await store.getSyncState('notes:last_server_revision')).toBe('42')

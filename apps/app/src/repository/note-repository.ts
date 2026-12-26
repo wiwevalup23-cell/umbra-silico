@@ -25,6 +25,7 @@ import {
   selectExpiredNoteOps,
   type NoteHistoryRetentionPolicy,
 } from '@/repository/note-history'
+import { NoteWriteQueue } from '@/repository/note-write-queue'
 import { migrateRetiredDocumentFonts } from '@/shared/document-fonts'
 import { sanitizeNoteDocumentStyles } from '@/shared/document-styles'
 import {
@@ -213,6 +214,7 @@ export class DefaultNoteRepository implements NoteRepository {
   private readonly idFactory: RepositoryIdFactory
   private readonly keyring: Keyring
   private readonly liveQueries = new LiveQueryRegistry()
+  private readonly noteWrites = new NoteWriteQueue()
   private readonly historyRetention: NoteHistoryRetentionPolicy
   private readonly historyPruneEveryWrites: number
   // Pruning reads a note's whole op list, so it runs on a cadence rather than
@@ -473,10 +475,23 @@ export class DefaultNoteRepository implements NoteRepository {
     noteId: NoteId,
     folderId: FolderId | null,
   ): Promise<void> {
+    const moved = await this.noteWrites.run(noteId, () => this.commitMove(noteId, folderId))
+    if (!moved) {
+      return
+    }
+    await this.emitAutomationEvent({
+      type: 'note.updated',
+      noteId,
+      changedFields: ['parentFolderId'],
+    })
+    await this.invalidateNote(noteId, ['folders'])
+  }
+
+  private async commitMove(noteId: NoteId, folderId: FolderId | null): Promise<boolean> {
     const existing = await this.requireNote(noteId)
 
     if (existing.parentFolderId === folderId) {
-      return
+      return false
     }
 
     const opId = this.createOperationId()
@@ -493,12 +508,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
     await this.persistNoteWithOp(reparentedNote, op)
     this.reparentUnlockedSession(noteId, folderId, now, reparentedNote.localRevision)
-    await this.emitAutomationEvent({
-      type: 'note.updated',
-      noteId,
-      changedFields: ['parentFolderId'],
-    })
-    await this.invalidateNote(noteId, ['folders'])
+    return true
   }
 
   /**
@@ -530,6 +540,21 @@ export class DefaultNoteRepository implements NoteRepository {
 
   async updateNote(noteId: NoteId, patch: UpdateNotePatch): Promise<number> {
     const parsedPatch = updateNotePatchSchema.parse(patch)
+    const { localRevision, folderTags } = await this.noteWrites.run(noteId, () =>
+      this.commitPatch(noteId, parsedPatch),
+    )
+
+    // A handler may itself write this note. Notify only after releasing the writer.
+    await this.emitAutomationEvent({
+      type: 'note.updated',
+      noteId,
+      changedFields: Object.keys(parsedPatch),
+    })
+    await this.invalidateNote(noteId, folderTags)
+    return localRevision
+  }
+
+  private async commitPatch(noteId: NoteId, parsedPatch: UpdateNotePatch) {
     const existing = await this.requireNote(noteId)
     const plaintextNote = assertPlaintextNote(
       existing.isLocked ? this.requireUnlockedSession(noteId, existing) : existing,
@@ -558,74 +583,24 @@ export class DefaultNoteRepository implements NoteRepository {
     const folderTags: LiveQueryTag[] =
       updatedNote.parentFolderId === existing.parentFolderId ? [] : ['folders']
 
+    const stored = existing.isLocked
+      ? await this.encryptPlaintextNote(updatedNote, existing, opId, 'dirty')
+      : updatedNote
+    await this.persistNoteWithOp(stored, this.createOperation('note.update', stored, opId))
     if (existing.isLocked) {
-      const encryptedNote = await this.encryptPlaintextNote(
-        updatedNote,
-        existing,
-        opId,
-        'dirty',
-      )
-      const op = this.createOperation('note.update', encryptedNote, opId)
-
-      await this.persistNoteWithOp(encryptedNote, op)
       this.storeUnlockedSession(updatedNote)
-      await this.emitAutomationEvent({
-        type: 'note.updated',
-        noteId,
-        changedFields: Object.keys(parsedPatch),
-      })
-      await this.invalidateNote(noteId, folderTags)
-      return updatedNote.localRevision
     }
-
-    const op = this.createOperation('note.update', updatedNote, opId)
-
-    await this.persistNoteWithOp(updatedNote, op)
-    await this.emitAutomationEvent({
-      type: 'note.updated',
-      noteId,
-      changedFields: Object.keys(parsedPatch),
-    })
-    await this.invalidateNote(noteId, folderTags)
-
-    return updatedNote.localRevision
+    return { localRevision: updatedNote.localRevision, folderTags }
   }
 
   async deleteNote(noteId: NoteId): Promise<void> {
-    const existing = await this.requireNote(noteId)
-    const opId = this.createOperationId()
-    const deletedAt = this.clock()
-    const deletedNote: LocalNote = {
-      ...existing,
-      deletedAt,
-      updatedAt: deletedAt,
-      localRevision: existing.localRevision + 1,
-      syncStatus: 'dirty',
-      lastOpId: opId,
-    }
-    const op = this.createOperation('note.delete', deletedNote, opId)
-
-    await this.persistNoteWithOp(deletedNote, op)
-    this.unlockedSessions.delete(noteId)
+    await this.noteWrites.run(noteId, () => this.commitTrashChange(noteId, 'delete'))
     await this.emitAutomationEvent({ type: 'note.deleted', noteId })
     await this.invalidateNote(noteId, ['trash', 'folders'])
   }
 
   async restoreNote(noteId: NoteId): Promise<void> {
-    const existing = await this.requireNote(noteId)
-    const now = this.clock()
-    const opId = this.createOperationId()
-    const restoredNote: LocalNote = {
-      ...existing,
-      deletedAt: null,
-      updatedAt: now,
-      localRevision: existing.localRevision + 1,
-      syncStatus: 'dirty',
-      lastOpId: opId,
-    }
-    const op = this.createOperation('note.update', restoredNote, opId)
-
-    await this.persistNoteWithOp(restoredNote, op)
+    await this.noteWrites.run(noteId, () => this.commitTrashChange(noteId, 'restore'))
     await this.emitAutomationEvent({
       type: 'note.updated',
       noteId,
@@ -634,10 +609,33 @@ export class DefaultNoteRepository implements NoteRepository {
     await this.invalidateNote(noteId, ['trash', 'folders'])
   }
 
+  private async commitTrashChange(noteId: NoteId, action: 'delete' | 'restore') {
+    const existing = await this.requireNote(noteId)
+    const now = this.clock()
+    const opId = this.createOperationId()
+    const note: LocalNote = {
+      ...existing,
+      deletedAt: action === 'delete' ? now : null,
+      updatedAt: now,
+      localRevision: existing.localRevision + 1,
+      syncStatus: 'dirty',
+      lastOpId: opId,
+    }
+    const type = action === 'delete' ? 'note.delete' : 'note.update'
+
+    await this.persistNoteWithOp(note, this.createOperation(type, note, opId))
+    if (action === 'delete') {
+      this.unlockedSessions.delete(noteId)
+    }
+  }
+
   async purgeNote(noteId: NoteId): Promise<void> {
-    await this.localStore.hardDeleteNote(noteId)
-    // Purge is local cleanup only; the remote side keeps the tombstone written by note.delete.
-    this.unlockedSessions.delete(noteId)
+    await this.noteWrites.run(noteId, async () => {
+      await this.localStore.hardDeleteNote(noteId)
+      // Purge is local only. The server keeps the tombstone from note.delete.
+      this.unlockedSessions.delete(noteId)
+      this.writesSincePrune.delete(noteId)
+    })
     await this.invalidateNote(noteId, ['trash', 'folders'])
   }
 
@@ -646,6 +644,18 @@ export class DefaultNoteRepository implements NoteRepository {
     credentials: Parameters<NoteRepository['lockNote']>[1],
   ): Promise<LockNoteResult> {
     const parsedCredentials = lockCredentialsSchema.parse(credentials)
+    const result = await this.noteWrites.run(noteId, () =>
+      this.commitLock(noteId, parsedCredentials),
+    )
+    await this.emitAutomationEvent({ type: 'note.locked', noteId })
+    await this.invalidateNote(noteId)
+    return result
+  }
+
+  private async commitLock(
+    noteId: NoteId,
+    parsedCredentials: Parameters<NoteRepository['lockNote']>[1],
+  ): Promise<LockNoteResult> {
     const existing = await this.requireNote(noteId)
     const plaintextNote = assertPlaintextNote(
       existing.isLocked ? this.requireUnlockedSession(noteId, existing) : existing,
@@ -681,8 +691,6 @@ export class DefaultNoteRepository implements NoteRepository {
 
     await this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op)
     this.unlockedSessions.delete(noteId)
-    await this.emitAutomationEvent({ type: 'note.locked', noteId })
-    await this.invalidateNote(noteId)
 
     return { recoveryKey: resolvedMasterKey.recoveryKey }
   }
@@ -692,12 +700,24 @@ export class DefaultNoteRepository implements NoteRepository {
     credentials: Parameters<NoteRepository['unlockNoteForSession']>[1],
   ): Promise<UnlockedNoteSession> {
     const parsedCredentials = unlockCredentialsSchema.parse(credentials)
+    const { session, wasLocked } = await this.noteWrites.run(noteId, () =>
+      this.openSession(noteId, parsedCredentials),
+    )
+    if (wasLocked) {
+      await this.emitAutomationEvent({ type: 'note.unlocked', noteId })
+    }
+    await this.invalidateNote(noteId)
+    return session
+  }
+
+  private async openSession(
+    noteId: NoteId,
+    parsedCredentials: Parameters<NoteRepository['unlockNoteForSession']>[1],
+  ) {
     const existing = await this.requireNote(noteId)
 
     if (!existing.isLocked) {
-      const session = this.storeUnlockedSession(existing)
-      await this.invalidateNote(noteId)
-      return session
+      return { session: this.storeUnlockedSession(existing), wasLocked: false }
     }
 
     const profile = await this.localStore.getCryptoProfile(this.userId)
@@ -712,11 +732,7 @@ export class DefaultNoteRepository implements NoteRepository {
       userId: this.userId,
     })
     const plaintextNote = await this.decryptEncryptedNote(existing, masterKey)
-    const session = this.storeUnlockedSession(plaintextNote)
-
-    await this.emitAutomationEvent({ type: 'note.unlocked', noteId })
-    await this.invalidateNote(noteId)
-    return session
+    return { session: this.storeUnlockedSession(plaintextNote), wasLocked: true }
   }
 
   async readBackupData(): Promise<NoteBackupData> {
@@ -999,6 +1015,16 @@ export class DefaultNoteRepository implements NoteRepository {
    */
   async restoreNoteVersion(noteId: NoteId, opId: string): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
+    await this.noteWrites.run(parsedNoteId, () => this.commitVersionRestore(parsedNoteId, opId))
+    await this.emitAutomationEvent({
+      type: 'note.updated',
+      noteId: parsedNoteId,
+      changedFields: ['document', 'title'],
+    })
+    await this.invalidateNote(parsedNoteId)
+  }
+
+  private async commitVersionRestore(parsedNoteId: NoteId, opId: string) {
     const ops = await this.localStore.listNoteOps(parsedNoteId)
     const op = ops.find((candidate) => candidate.opId === opId)
 
@@ -1038,12 +1064,10 @@ export class DefaultNoteRepository implements NoteRepository {
     await this.persistNoteWithOp(restored, restoreOp)
     // The cached plaintext belongs to the revision we just replaced.
     this.unlockedSessions.delete(parsedNoteId)
-    await this.emitAutomationEvent({
-      type: 'note.updated',
-      noteId: parsedNoteId,
-      changedFields: ['document', 'title'],
-    })
-    await this.invalidateNote(parsedNoteId)
+  }
+
+  countPendingOps() {
+    return this.localStore.countPendingOps()
   }
 
   getPendingOps(limit: number) {
@@ -1503,6 +1527,7 @@ export function createUnavailableNoteRepository(): NoteRepository {
     deleteNote: fail,
     getLastServerRevision: () => Promise.resolve(0),
     getNote: () => Promise.resolve(null),
+    countPendingOps: () => Promise.resolve(0),
     getPendingOps: () => Promise.resolve([]),
     lockNote: fail,
     markConflict: fail,

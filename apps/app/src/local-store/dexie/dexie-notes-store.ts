@@ -156,6 +156,10 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.noteOps.add(operationToRow(assertOperation(op)))
   }
 
+  countPendingOps() {
+    return this.db.noteOps.where('status').equals('pending').count()
+  }
+
   async listPendingOps(limit: number) {
     const rows = await this.db.noteOps
       .where('status')

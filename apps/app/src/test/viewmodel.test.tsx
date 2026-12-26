@@ -174,6 +174,7 @@ function createMockRepository() {
       noteId: firstNoteId,
       expiresAt: now,
     })),
+    countPendingOps: vi.fn(async () => 1001),
     getPendingOps: vi.fn(async () => [makeOperation(firstNoteId)]),
     getLastServerRevision: vi.fn(async () => 0),
     markOpSynced: vi.fn(async () => undefined),
@@ -385,11 +386,15 @@ describe('ViewModel hooks', () => {
     expect(sync.engine.requestSync).toHaveBeenCalledWith('outbox-change')
   })
 
-  it('keeps sync badge in UI state and reads pending operation count from Repository', async () => {
+  it('does not touch the outbox on local-only mount or manual refresh', async () => {
     const { repository } = createMockRepository()
+    let refresh: (() => Promise<void>) | undefined
 
     function SyncProbe() {
       const viewModel = useSyncViewModel()
+      useEffect(() => {
+        refresh = viewModel.refreshPendingOperations
+      }, [viewModel.refreshPendingOperations])
       return (
         <output>
           {viewModel.status}:{viewModel.pendingOperations}
@@ -402,10 +407,13 @@ describe('ViewModel hooks', () => {
 
     await act(async () => {
       useAppUiStore.getState().setSyncBadge('syncing')
+      await refresh?.()
     })
 
-    expect(repository.getPendingOps).toHaveBeenCalledWith(1000)
-    expect(rendered.container.textContent).toBe('syncing:1')
+    expect(refresh).toBeDefined()
+    expect(repository.getPendingOps).not.toHaveBeenCalled()
+    expect(repository.countPendingOps).not.toHaveBeenCalled()
+    expect(rendered.container.textContent).toBe('syncing:0')
   })
 
   it('subscribes to Sync Engine snapshots and requests manual sync refreshes', async () => {
@@ -454,6 +462,8 @@ describe('ViewModel hooks', () => {
     })
 
     expect(sync.engine.requestSync).toHaveBeenCalledWith('manual')
+    expect(repository.countPendingOps).not.toHaveBeenCalled()
+    expect(repository.getPendingOps).not.toHaveBeenCalled()
   })
 
   it('locks notes through the lock modal ViewModel and requests an outbox sync', async () => {

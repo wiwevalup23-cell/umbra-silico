@@ -135,10 +135,12 @@ export function NoteEditor({
         delayMs: backgroundAutosaveIntervalMs,
         onStatusChange: setDocumentStatus,
         async save(payload) {
-          lastWrittenRevisionRef.current = await onChangeDocumentRef.current(
+          const revision = await onChangeDocumentRef.current(
             payload.noteId,
             createDocumentFromEditorDoc(payload.doc),
           )
+          // Image reconciliation may finish after a later title write.
+          lastWrittenRevisionRef.current = Math.max(lastWrittenRevisionRef.current, revision)
         },
       }),
     [],
@@ -152,10 +154,11 @@ export function NoteEditor({
           // The title shares the note's revision counter with the document, so
           // its writes have to be recorded here too or the next document
           // delivery would look like somebody else's.
-          lastWrittenRevisionRef.current = await onChangeTitleRef.current(
+          const revision = await onChangeTitleRef.current(
             payload.noteId,
             normalizeTitle(payload.title),
           )
+          lastWrittenRevisionRef.current = Math.max(lastWrittenRevisionRef.current, revision)
         },
       }),
     [],
@@ -479,14 +482,13 @@ export function NoteEditor({
   }, [editor])
 
   useEffect(() => {
-    // Don't clobber a title the user is still typing: with the manual-save
-    // model the incoming prop can only be the echo of our own save.
-    if (titleAutosave.hasPending()) {
+    // Equal revisions can carry a title derived from our own document write.
+    if (titleAutosave.hasPending() || note.localRevision < lastWrittenRevisionRef.current) {
       return
     }
 
     setTitleDraft(note.title)
-  }, [note.id, note.title, titleAutosave])
+  }, [note.localRevision, note.title, titleAutosave])
 
   useEffect(() => {
     if (!editor) {
@@ -498,11 +500,8 @@ export function NoteEditor({
       return
     }
 
-    // Our own save coming back. Nothing to do — but the editor's content now
-    // stands for this revision, so remember it, or the next delivery would
-    // look newer than it is.
+    // A late echo must never lower the revision used to reject older snapshots.
     if (note.localRevision <= lastWrittenRevisionRef.current) {
-      lastWrittenRevisionRef.current = note.localRevision
       return
     }
 
