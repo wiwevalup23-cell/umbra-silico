@@ -503,7 +503,7 @@ export class DefaultNoteRepository implements NoteRepository {
     }
 
     const opId = this.createOperationId()
-    const now = this.clock()
+    const now = this.nextNoteTime(existing)
     const reparentedNote: LocalNote = {
       ...existing,
       parentFolderId: folderId,
@@ -584,7 +584,7 @@ export class DefaultNoteRepository implements NoteRepository {
       preview: createNotePreview(document),
       document,
       properties: parsedPatch.properties ?? plaintextNote.properties,
-      updatedAt: this.clock(),
+      updatedAt: this.nextNoteTime(existing),
       localRevision: plaintextNote.localRevision + 1,
       syncStatus: 'dirty',
       lastOpId: opId,
@@ -622,7 +622,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
   private async commitTrashChange(noteId: NoteId, action: 'delete' | 'restore') {
     const existing = await this.requireNote(noteId)
-    const now = this.clock()
+    const now = this.nextNoteTime(existing)
     const opId = this.createOperationId()
     const note: LocalNote = {
       ...existing,
@@ -671,7 +671,7 @@ export class DefaultNoteRepository implements NoteRepository {
     const plaintextNote = assertPlaintextNote(
       existing.isLocked ? this.requireUnlockedSession(noteId, existing) : existing,
     )
-    const now = this.clock()
+    const now = this.nextNoteTime(existing)
     const opId = this.createOperationId()
     const profile = await this.localStore.getCryptoProfile(this.userId)
     const resolvedMasterKey = await this.keyring.resolveMasterKeyForLock({
@@ -1051,7 +1051,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
     const existing = await this.requireNote(parsedNoteId)
     const restoreOpId = this.createOperationId()
-    const now = this.clock()
+    const now = this.nextNoteTime(existing)
     // Content comes from the snapshot; identity, placement and sync bookkeeping
     // stay with the live row so a restore cannot resurrect a deleted note or
     // rewind the note past a revision the server already knows about.
@@ -1468,6 +1468,12 @@ export class DefaultNoteRepository implements NoteRepository {
     await this.automationEvents?.emit(event)
   }
 
+  /** The persisted row is the clock floor, even after a restart or a wall-clock rollback. */
+  private nextNoteTime(existing: LocalNote): string {
+    const now = Date.parse(this.clock())
+    return new Date(Math.max(now, Date.parse(existing.updatedAt) + 1)).toISOString()
+  }
+
   private createOperationId(): OperationId {
     return operationIdSchema.parse(this.idFactory('op'))
   }
@@ -1509,7 +1515,7 @@ export class DefaultNoteRepository implements NoteRepository {
    */
   private async persistNoteWithOp(note: LocalNote, op: SyncOperation): Promise<void> {
     await this.localStore.putNoteWithOp(note, op)
-    await this.pruneNoteHistory(note.id)
+    await this.pruneNoteHistory(note.id, note.lastOpId)
   }
 
   /**
@@ -1517,7 +1523,7 @@ export class DefaultNoteRepository implements NoteRepository {
    * this the outbox grows by a full note snapshot on every autosave and is
    * never reclaimed in a local-only install, where operations never drain.
    */
-  private async pruneNoteHistory(noteId: NoteId): Promise<void> {
+  private async pruneNoteHistory(noteId: NoteId, currentOpId: OperationId | null): Promise<void> {
     const writes = (this.writesSincePrune.get(noteId) ?? 0) + 1
 
     if (writes < this.historyPruneEveryWrites) {
@@ -1527,7 +1533,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
     this.writesSincePrune.set(noteId, 0)
     const ops = await this.localStore.listNoteOpSummaries(noteId)
-    const expired = selectExpiredNoteOps(ops, this.clock(), this.historyRetention)
+    const expired = selectExpiredNoteOps(ops, this.clock(), this.historyRetention, currentOpId)
 
     if (expired.length > 0) {
       await this.localStore.deleteOps(expired)

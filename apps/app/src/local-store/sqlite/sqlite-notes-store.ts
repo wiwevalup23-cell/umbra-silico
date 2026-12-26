@@ -14,12 +14,12 @@ import {
   folderToRow,
   noteToRow,
   operationToRow,
+  orderedOperations,
   rowToAutomationEvent,
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
   rowToNote,
-  rowToOperation,
   rowMatchesSearch,
   type StoredNoteListRow,
   type StoredNoteSearchRow,
@@ -397,16 +397,23 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async listPendingOps(limit: number) {
+    if (limit <= 0) return []
+    // Include the cutoff timestamp in full. Both probes use the existing
+    // (status, created_at) index and never sort or parse JSON in SQLite.
     const rows = await this.db.select<StoredSyncOperationRow>(
       `select ${opColumns}
        from note_ops
        where status = $1
-       order by created_at asc
-       limit $2`,
+         and created_at <= coalesce(
+           (select created_at from note_ops where status = $1
+            order by created_at asc limit 1 offset ($2 - 1)),
+           (select max(created_at) from note_ops where status = $1)
+         )
+       order by created_at asc`,
       ['pending', limit],
     )
 
-    return rows.map(rowToOperation)
+    return orderedOperations(rows, 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {
@@ -418,7 +425,7 @@ export class SqliteNotesStore implements LocalNotesStore {
       [noteId],
     )
 
-    return rows.map(rowToOperation)
+    return orderedOperations(rows, 'newest')
   }
 
   async listNoteOpSummaries(noteId: NoteId) {

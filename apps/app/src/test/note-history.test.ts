@@ -109,6 +109,12 @@ describe('history retention policy', () => {
       }),
     ).toEqual(['op_old'])
   })
+
+  it('keeps the current operation even when older data sorts ahead of it', () => {
+    const ops = [makeOp('op_old', 40 * dayMs), makeOp('op_current', 41 * dayMs)]
+    expect(selectExpiredNoteOps(ops, nowIso, defaultNoteHistoryRetention, 'op_current'))
+      .not.toContain('op_current')
+  })
 })
 
 describe('note version history', () => {

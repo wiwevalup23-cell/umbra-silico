@@ -103,6 +103,17 @@ describe.skipIf(!sqlite)('native SQLite notes store', () => {
     expect(await store.countPendingOps()).toBe(1001)
   })
 
+  it('seeks the batch cutoff and reads pending rows in index order', async () => {
+    const store = createSqliteNotesStore(driver)
+    const select = vi.spyOn(driver, 'select')
+    expect(await store.listPendingOps(50)).toEqual([])
+    const [query, values] = select.mock.calls[0]
+    const plan = driver.db.prepare('explain query plan ' + query).all(bindings(values ?? []))
+      .map((row) => row.detail).join(' ')
+    expect(plan).toContain('note_ops_status_idx')
+    expect(plan).not.toContain('TEMP B-TREE')
+  })
+
   it('persists both edits and their revisions through overlapping repository calls', async () => {
     const store = createSqliteNotesStore(driver)
     let tick = 0
@@ -164,6 +175,63 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     repository = new DefaultNoteRepository({ ...options, localStore: store })
   })
   afterEach(async () => close?.())
+
+  it.each([0, -3600000])('orders writes across reopen with clock offset %i ms', async (offset) => {
+    const ids = ['op_start', 'op_z', 'op_a']
+    let time = Date.parse(fixedTime)
+    const dependencies = {
+      ...options,
+      clock: () => new Date(time).toISOString(),
+      idFactory: (prefix: string) => prefix === 'op' ? ids.shift()! : crypto.randomUUID(),
+    }
+    repository = new DefaultNoteRepository({ ...dependencies, localStore: store })
+    const id = await repository.createNote({ title: 'First' })
+    await repository.updateNote(id, { title: 'Second' })
+    time += offset
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...dependencies, localStore: store })
+    await repository.updateNote(id, { title: 'Third' })
+    store = await reopen()
+    const pending = await store.listPendingOps(10)
+    expect(pending.map((op) => op.opId)).toEqual(['op_start', 'op_z', 'op_a'])
+    expect(new Set(pending.map((op) => op.createdAt)).size).toBe(3)
+    expect((await store.listNoteOps(id)).map((op) => op.opId)).toEqual(['op_a', 'op_z', 'op_start'])
+    expect((await store.listNoteOpSummaries(id)).map((op) => op.opId)).toEqual(['op_a', 'op_z', 'op_start'])
+    expect(await store.getNote(id)).toMatchObject({ lastOpId: 'op_a', localRevision: 3 })
+  })
+
+  it('orders legacy ties by the snapshot revision even at a batch boundary', async () => {
+    const id = await repository.createNote({ title: 'First' })
+    const [initial] = await store.listNoteOps(id)
+    const note = (await store.getNote(id))!
+    await store.deleteOps([initial.opId])
+    for (const [index, rawId] of [[2, 'op_a'], [0, 'op_m'], [1, 'op_z']] as const) {
+      const opId = operationIdSchema.parse(rawId)
+      await store.enqueueOp({
+        ...initial, opId,
+        payload: mapLocalNoteToSyncPayload({ ...note, lastOpId: opId, localRevision: index + 1 }),
+      })
+    }
+    store = await reopen()
+    expect((await store.listPendingOps(2)).map((op) => op.opId)).toEqual(['op_m', 'op_z'])
+    expect((await store.listNoteOps(id)).map((op) => op.opId)).toEqual(['op_a', 'op_z', 'op_m'])
+  })
+
+  it('orders moves, trash changes, history restores and locking on a frozen clock', async () => {
+    const id = await repository.createNote({ title: 'First' })
+    const [first] = await store.listNoteOps(id)
+    const folderId = await repository.createFolder({ name: 'Test' })
+    await repository.moveNoteToFolder(id, folderId)
+    await repository.deleteNote(id)
+    await repository.restoreNote(id)
+    await repository.restoreNoteVersion(id, first.opId)
+    const stamps = (await store.listPendingOps(10)).map((op) => op.createdAt)
+    expect(new Set(stamps).size).toBe(5)
+    expect(stamps).toEqual([...stamps].sort())
+    await repository.lockNote(id, { masterPassword: 'fixture password' })
+    const [lock] = await store.listNoteOps(id)
+    expect(Date.parse(lock.createdAt)).toBeGreaterThan(Date.parse(stamps[4]))
+  })
 
   function echo(op: SyncOperation, serverRevision: number) {
     return applyRemoteChange({

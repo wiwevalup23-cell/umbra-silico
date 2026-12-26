@@ -7,12 +7,12 @@ import {
   folderToRow,
   noteToRow,
   operationToRow,
+  orderedOperations,
   rowToAutomationEvent,
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
   rowToNote,
-  rowToOperation,
   rowMatchesSearch,
 } from '@/local-store/serialization'
 import type {
@@ -166,15 +166,14 @@ export class DexieNotesStore implements LocalNotesStore {
       .equals('pending')
       .sortBy('createdAt')
 
-    return rows.slice(0, limit).map(rowToOperation)
+    return orderedOperations(rows, 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {
     const rows = await this.db.noteOps.where('noteId').equals(noteId).toArray()
 
-    return rows
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-      .map(rowToOperation)
+    rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    return orderedOperations(rows, 'newest')
   }
 
   async listNoteOpSummaries(noteId: NoteId) {

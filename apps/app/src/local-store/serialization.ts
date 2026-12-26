@@ -313,6 +313,42 @@ export function rowToOperation(row: StoredSyncOperationRow): SyncOperation {
   })
 }
 
+function snapshotRevision(operation: SyncOperation): number {
+  const payload = operation.payload as { note?: { localRevision?: unknown } } | null
+  const revision = payload?.note?.localRevision
+  return typeof revision === 'number' ? revision : -1
+}
+
+/**
+ * Input is already in timestamp order. Only legacy ties need the revision in
+ * the payload. Include the whole last tie before slicing a pending batch.
+ */
+export function orderedOperations(
+  rows: StoredSyncOperationRow[],
+  order: 'oldest' | 'newest',
+  limit = rows.length,
+): SyncOperation[] {
+  const result: SyncOperation[] = []
+  const sign = order === 'oldest' ? 1 : -1
+  for (let i = 0; i < rows.length && i < limit;) {
+    let end = i + 1
+    while (end < rows.length && rows[end].createdAt === rows[i].createdAt) end++
+    if (end === i + 1) {
+      result.push(rowToOperation(rows[i]))
+    } else {
+      const group = rows.slice(i, end).map(rowToOperation)
+      group.sort((a, b) => a.noteId.localeCompare(b.noteId) ||
+        sign * (snapshotRevision(a) - snapshotRevision(b)))
+      for (const op of group) {
+        if (result.length === limit) break
+        result.push(op)
+      }
+    }
+    i = end
+  }
+  return result
+}
+
 export function cryptoProfileToRow(
   profile: LocalCryptoProfile,
 ): StoredCryptoProfileRow {
