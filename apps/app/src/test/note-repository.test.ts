@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto'
 
 import Dexie from 'dexie'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDexieDatabase } from '@/local-store/dexie/dexie-db'
 import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import { DefaultNoteRepository } from '@/repository'
 import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mapper'
 import { createAutomationEventBus } from '@/automation'
+import { createDebouncedAutosave } from '@/ui/editor/debounced-autosave'
 import {
   createDraftLocalNote,
   deviceIdSchema,
@@ -123,6 +124,156 @@ afterEach(async () => {
 })
 
 describe('DefaultNoteRepository', () => {
+  it.each(['title', 'document'])('persists overlapping autosaves, %s first', async (first) => {
+    const { cleanup, database, repository, store } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const id = await repository.createNote({ document: createDocument('Original') })
+    const revisions: number[] = []
+    const title = createDebouncedAutosave<string>({
+      delayMs: 800,
+      async save(value) {
+        revisions.push(await repository.updateNote(id, { title: value }))
+      },
+    })
+    const body = createDebouncedAutosave<string>({
+      delayMs: 800,
+      async save(value) {
+        revisions.push(await repository.updateNote(id, { document: createDocument(value) }))
+      },
+    })
+
+    title.schedule('Manual title')
+    body.schedule('Revised text')
+    const order = first === 'title' ? [title, body] : [body, title]
+    await Promise.all(order.map((autosave) => autosave.flush()))
+    expect(order.some((autosave) => autosave.hasPending())).toBe(false)
+
+    database.close()
+    await database.open()
+    expect(await repository.getNote(id)).toMatchObject({
+      title: 'Manual title',
+      document: createDocument('Revised text'),
+      localRevision: 3,
+    })
+    expect(revisions).toEqual([2, 3])
+    const intermediate = first === 'title'
+      ? { localRevision: 2, title: 'Manual title', preview: 'Original' }
+      : { localRevision: 2, title: 'Revised text', preview: 'Revised text' }
+    expect((await store.listNoteOps(id)).map((op) => op.payload)).toMatchObject([
+      { note: { localRevision: 3, title: 'Manual title', preview: 'Revised text' } },
+      { note: intermediate },
+      { note: { localRevision: 1, title: 'Original' } },
+    ])
+  })
+
+  it('lets the next patch and a retry through after a failed write', async () => {
+    const { cleanup, repository, store } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const id = await repository.createNote({ title: 'Before' })
+    vi.spyOn(store, 'putNoteWithOp').mockRejectedValueOnce(new Error('disk busy'))
+    const failed = repository.updateNote(id, { title: 'Retry' })
+    const next = repository.updateNote(id, { document: createDocument('New body') })
+    await expect(failed).rejects.toThrow('disk busy')
+    await expect(next).resolves.toBe(2)
+    await expect(repository.updateNote(id, { title: 'Retry' })).resolves.toBe(3)
+    expect(await repository.getNote(id)).toMatchObject({ title: 'Retry', preview: 'New body' })
+    expect(await repository.listNoteVersions(id)).toHaveLength(3)
+  })
+
+  it('does not block a different note behind a stalled write', async () => {
+    const { cleanup, repository, store } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const a = await repository.createNote({ title: 'A' })
+    const b = await repository.createNote({ title: 'B' })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const persist = store.putNoteWithOp.bind(store)
+    vi.spyOn(store, 'putNoteWithOp').mockImplementation(async (note, op) => {
+      if (note.id === a && note.title === 'Updated A' && note.localRevision === 2) await gate
+      await persist(note, op)
+    })
+    const first = repository.updateNote(a, { title: 'Updated A' })
+    const queued = repository.updateNote(a, { document: createDocument('A body') })
+    try {
+      await expect(repository.updateNote(b, { title: 'Updated B' })).resolves.toBe(2)
+      expect(await repository.getNote(a)).toMatchObject({ localRevision: 1 })
+    } finally {
+      release()
+      await Promise.all([first, queued])
+    }
+    expect(await repository.getNote(a)).toMatchObject({ title: 'Updated A', preview: 'A body' })
+  })
+
+  it('orders a patch with moves, trash, history restore and purge', async () => {
+    const { cleanup, repository } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const id = await repository.createNote({ title: 'First' })
+    const [original] = await repository.listNoteVersions(id)
+    const folder = await repository.createFolder({ name: 'Folder' })
+    await Promise.all([
+      repository.updateNote(id, { title: 'Second' }),
+      repository.moveNoteToFolder(id, folder),
+      repository.deleteNote(id),
+    ])
+    expect(await repository.getNote(id)).toMatchObject({
+      title: 'Second', parentFolderId: folder, deletedAt: expect.any(String), localRevision: 4,
+    })
+    await Promise.all([
+      repository.restoreNote(id),
+      repository.restoreNoteVersion(id, original.opId),
+      repository.updateNote(id, { document: createDocument('After restore') }),
+    ])
+    expect(await repository.getNote(id)).toMatchObject({
+      title: 'First', parentFolderId: folder, preview: 'After restore', deletedAt: null, localRevision: 7,
+    })
+    await Promise.all([repository.updateNote(id, { title: 'Last' }), repository.purgeNote(id)])
+    expect(await repository.getNote(id)).toBeNull()
+  })
+
+  it('allows an automation handler to write the same note after a commit', async () => {
+    const { cleanup, store } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const bus = createAutomationEventBus()
+    const repository = new DefaultNoteRepository({ localStore: store, userId, deviceId, automationEvents: bus })
+    const id = await repository.createNote({ title: 'Initial' })
+    bus.registerHandler(async (event) => {
+      if (event.type === 'note.updated' && event.changedFields.includes('title')) {
+        await repository.updateNote(id, { document: createDocument('From automation') })
+      }
+    })
+    await expect(repository.updateNote(id, { title: 'New title' })).resolves.toBe(2)
+    expect(await repository.getNote(id)).toMatchObject({
+      title: 'New title', preview: 'From automation', localRevision: 3,
+    })
+  })
+
+  it('locks the latest draft and keeps subsequent concurrent edits encrypted', async () => {
+    const { cleanup, database, repository } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const id = await repository.createNote({ title: 'Initial' })
+    const credentials = { masterPassword: 'correct horse battery staple' }
+    await Promise.all([
+      repository.updateNote(id, { title: 'Private draft' }),
+      repository.lockNote(id, credentials),
+    ])
+    await repository.unlockNoteForSession(id, credentials)
+    const query = repository.liveNote(id)
+    expect(await waitForSnapshot(() => query.getSnapshot(), Boolean)).toMatchObject({
+      localRevision: 3, title: 'Private draft',
+    })
+    await Promise.all([
+      repository.updateNote(id, { document: createDocument('Private text') }),
+      repository.updateNote(id, { title: 'Private title' }),
+    ])
+    expect(query.getSnapshot()).toMatchObject({
+      localRevision: 5, title: 'Private title', preview: 'Private text',
+    })
+    const ops = await database.noteOps.toArray()
+    expect(ops).toHaveLength(3)
+    expect(JSON.stringify([await repository.readBackupData(), ops])).not.toContain('Private')
+    query.dispose()
+  })
+
   it('creates, reads, updates and soft deletes notes through repository live queries', async () => {
     const { cleanup, repository } = createRepositoryHarness()
     cleanupTasks.push(cleanup)
