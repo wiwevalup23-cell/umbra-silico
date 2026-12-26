@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createTranslator,
   defaultLocale,
@@ -167,5 +167,143 @@ describe('date formatting', () => {
 
     expect(russian).toContain('2026')
     expect(createTranslator('en').formatDateTime('not a date')).toBe('not a date')
+  })
+
+  it('matches Date.prototype.toLocaleString across locales, defaults, timeZones and option sets', () => {
+    const iso = '2026-07-27T10:20:05.000Z'
+    const parsed = new Date(iso)
+    const optionCases: Array<Intl.DateTimeFormatOptions | undefined> = [
+      undefined,
+      {},
+      { timeZone: 'UTC' },
+      { timeZone: 'America/New_York', hour12: true },
+      { dateStyle: 'long' },
+      { timeStyle: 'short' },
+      { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
+      { hour: '2-digit', minute: '2-digit', hour12: false },
+      { day: '2-digit', month: 'short' },
+      { day: '2-digit', month: '2-digit', year: '2-digit' },
+      { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' },
+    ]
+
+    for (const locale of locales) {
+      const { formatDateTime } = createTranslator(locale)
+
+      for (const options of optionCases) {
+        expect(formatDateTime(iso, options)).toBe(parsed.toLocaleString(locale, options))
+      }
+
+      // Omitting options must retain both date and time, not collapse to date-only.
+      const defaultFormatted = formatDateTime(iso)
+      expect(defaultFormatted).toBe(parsed.toLocaleString(locale))
+      expect(defaultFormatted).not.toBe(new Intl.DateTimeFormat(locale).format(parsed))
+    }
+
+    // Switching locales and time zones produces distinct localized output.
+    const ruLong = createTranslator('ru').formatDateTime(iso, {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    })
+    const enLong = createTranslator('en').formatDateTime(iso, {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    })
+    const utcTime = createTranslator('en').formatDateTime(iso, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+    })
+    const tokyoTime = createTranslator('en').formatDateTime(iso, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Tokyo',
+    })
+
+    expect(ruLong).not.toBe(enLong)
+    expect(utcTime).toBe('10:20')
+    expect(tokyoTime).toBe('19:20')
+  })
+
+  it('reuses Intl.DateTimeFormat for equivalent options and bounds cache growth', () => {
+    const RealDateTimeFormat = Intl.DateTimeFormat
+    let constructions = 0
+    const spy = vi
+      .spyOn(Intl, 'DateTimeFormat')
+      .mockImplementation(function (
+        this: Intl.DateTimeFormat,
+        ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+      ) {
+        constructions += 1
+        return new RealDateTimeFormat(...args)
+      } as unknown as typeof Intl.DateTimeFormat)
+
+    try {
+      const ruTranslator = createTranslator('ru')
+      const enTranslator = createTranslator('en')
+      const iso = '2026-07-27T10:20:05.000Z'
+
+      // Unique option combination (not touched by earlier tests) to verify 1st-hit creation
+      // followed by reuse across reordered keys and explicit undefined fields.
+      const first = ruTranslator.formatDateTime(iso, {
+        day: '2-digit',
+        month: 'long',
+        timeZone: 'Atlantic/Reykjavik',
+      })
+      const countAfterFirst = constructions
+      expect(countAfterFirst).toBe(1)
+
+      const second = ruTranslator.formatDateTime(iso, {
+        timeZone: 'Atlantic/Reykjavik',
+        month: 'long',
+        day: '2-digit',
+        year: undefined,
+      })
+      expect(second).toBe(first)
+      expect(constructions).toBe(1)
+
+      // Different locale uses its own formatter entry.
+      enTranslator.formatDateTime(iso, {
+        day: '2-digit',
+        month: 'long',
+        timeZone: 'Atlantic/Reykjavik',
+      })
+      expect(constructions).toBe(2)
+
+      // Exceeding the 64-entry cache bound evicts the least-recently-used entry
+      // rather than growing without limit.
+      const distinctZones = [
+        'Etc/GMT-12', 'Etc/GMT-11', 'Etc/GMT-10', 'Etc/GMT-9', 'Etc/GMT-8',
+        'Etc/GMT-7', 'Etc/GMT-6', 'Etc/GMT-5', 'Etc/GMT-4', 'Etc/GMT-3',
+        'Etc/GMT-2', 'Etc/GMT-1', 'Etc/GMT+1', 'Etc/GMT+2', 'Etc/GMT+3',
+        'Etc/GMT+4', 'Etc/GMT+5', 'Etc/GMT+6', 'Etc/GMT+7', 'Etc/GMT+8',
+        'Etc/GMT+9', 'Etc/GMT+10', 'Etc/GMT+11', 'Etc/GMT+12',
+      ]
+      const styles: Array<Intl.DateTimeFormatOptions['hour']> = ['numeric', '2-digit']
+      const minutes: Array<Intl.DateTimeFormatOptions['minute']> = ['numeric', '2-digit']
+
+      let generated = 0
+      for (const timeZone of distinctZones) {
+        for (const hour of styles) {
+          for (const minute of minutes) {
+            if (generated >= 70) break
+            ruTranslator.formatDateTime(iso, { hour, minute, timeZone })
+            generated += 1
+          }
+        }
+      }
+
+      const countBeforeEvictedReplay = constructions
+      // The very first entry (Atlantic/Reykjavik, ru) must have been evicted after 70 distinct keys.
+      ruTranslator.formatDateTime(iso, {
+        day: '2-digit',
+        month: 'long',
+        timeZone: 'Atlantic/Reykjavik',
+      })
+      expect(constructions).toBe(countBeforeEvictedReplay + 1)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
