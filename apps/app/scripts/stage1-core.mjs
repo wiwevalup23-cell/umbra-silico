@@ -29,10 +29,8 @@ async function median(label, read) {
 
 async function countBenchmark(name, store) {
   await median(name + ' / first batch', async () => (await store.listPendingOps(50)).length)
-  if (store.countPendingOps) {
-    assert.equal(await store.countPendingOps(), 1001)
-    await median(name + ' / exact count', () => store.countPendingOps())
-  }
+  assert.equal(await store.countPendingOps(), 1001)
+  await median(name + ' / exact count', () => store.countPendingOps())
 }
 
 const db = new DatabaseSync(':memory:')
@@ -84,11 +82,18 @@ try {
   db.exec('commit')
   const store = createSqliteNotesStore(driver)
   await countBenchmark('SQLite', store)
-  for (const method of ['listNoteOps', 'listNoteOpSummaries']) {
-    const read = () => store[method]('note_0')
-    const ids = (await read()).map((op) => op.opId)
-    assert.deepEqual(ids, Array.from({ length: 100 }, (_, i) => 'op_' + (99 - i) * 200))
-    await median(method, async () => (await read()).length)
+
+  // Compare the same two queries on the same rows in a single process.
+  db.exec('drop index if exists note_ops_note_created_idx')
+  for (const phase of ['before', 'after']) {
+    plans.clear()
+    if (phase === 'after') await initializeSqliteNotesStore(driver)
+    for (const method of ['listNoteOps', 'listNoteOpSummaries']) {
+      const read = () => store[method]('note_0')
+      const ids = (await read()).map((op) => op.opId)
+      assert.deepEqual(ids, Array.from({ length: 100 }, (_, i) => 'op_' + (99 - i) * 200))
+      await median(phase + ' / ' + method, async () => (await read()).length)
+    }
   }
 } finally {
   db.close()
