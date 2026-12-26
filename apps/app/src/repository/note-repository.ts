@@ -1066,6 +1066,10 @@ export class DefaultNoteRepository implements NoteRepository {
     this.unlockedSessions.delete(parsedNoteId)
   }
 
+  countPendingOps() {
+    return this.localStore.countPendingOps()
+  }
+
   getPendingOps(limit: number) {
     return this.localStore.listPendingOps(limit)
   }
@@ -1523,6 +1527,7 @@ export function createUnavailableNoteRepository(): NoteRepository {
     deleteNote: fail,
     getLastServerRevision: () => Promise.resolve(0),
     getNote: () => Promise.resolve(null),
+    countPendingOps: () => Promise.resolve(0),
     getPendingOps: () => Promise.resolve([]),
     lockNote: fail,
     markConflict: fail,

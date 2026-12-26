@@ -350,6 +350,25 @@ describe('DefaultNoteRepository', () => {
     expect(listEvents.length).toBeGreaterThanOrEqual(3)
   })
 
+  it('counts indexed pending rows in Dexie without decoding their snapshots', async () => {
+    const { cleanup, repository, database, store } = createRepositoryHarness()
+    cleanupTasks.push(cleanup)
+    const load = vi.spyOn(store, 'listPendingOps')
+    expect(await repository.countPendingOps()).toBe(0)
+    await repository.createNote({ title: 'Test' })
+    const row = await database.noteOps.toCollection().first()
+    if (!row) throw new Error('Missing test operation')
+    const rows = Array.from({ length: 1003 }, (_, i) => ({
+      ...row, opId: 'extra_' + i, payload: 'invalid JSON',
+      status: ['synced', 'failed', 'syncing'][i] ?? 'pending',
+    }))
+    await database.noteOps.bulkAdd(rows.slice(0, 53))
+    expect(await repository.countPendingOps()).toBe(51)
+    await database.noteOps.bulkAdd(rows.slice(53))
+    expect(await repository.countPendingOps()).toBe(1001)
+    expect(load).not.toHaveBeenCalled()
+  })
+
   it('creates outbox operations inside repository methods', async () => {
     const { cleanup, repository } = createRepositoryHarness()
     cleanupTasks.push(cleanup)

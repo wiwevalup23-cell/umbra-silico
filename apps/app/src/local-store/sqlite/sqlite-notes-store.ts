@@ -387,6 +387,14 @@ export class SqliteNotesStore implements LocalNotesStore {
     await this.insertOperation(op)
   }
 
+  async countPendingOps() {
+    const [row] = await this.db.select<{ total: number }>(
+      'select count(*) as total from note_ops where status = $1',
+      ['pending'],
+    )
+    return row.total
+  }
+
   async listPendingOps(limit: number) {
     const rows = await this.db.select<StoredSyncOperationRow>(
       `select ${opColumns}

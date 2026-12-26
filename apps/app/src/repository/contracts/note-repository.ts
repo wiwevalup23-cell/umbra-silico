@@ -85,6 +85,7 @@ export interface NoteRepository {
   listNoteVersions(noteId: NoteId): Promise<NoteVersion[]>
   restoreNoteVersion(noteId: NoteId, opId: string): Promise<void>
 
+  countPendingOps(): Promise<number>
   getPendingOps(limit: number): Promise<SyncOperation[]>
   getLastServerRevision(): Promise<number>
   markOpSynced(opId: string, remoteRevision: number): Promise<void>

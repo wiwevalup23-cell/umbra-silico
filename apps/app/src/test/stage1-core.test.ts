@@ -41,6 +41,22 @@ describe.skipIf(!sqlite)('native SQLite notes store', () => {
 
   afterEach(() => driver.db.close())
 
+  it('counts only pending rows without parsing payloads or limiting to one batch', async () => {
+    const store = createSqliteNotesStore(driver)
+    expect(await store.countPendingOps()).toBe(0)
+    const insert = driver.db.prepare(`insert into note_ops
+      (op_id, note_id, user_id, device_id, type, payload, created_at, status)
+      values (?, 'note', 'user', 'device', 'note.update', 'invalid JSON', '2026-01-01', ?)`)
+    insert.run('failed', 'failed')
+    insert.run('synced', 'synced')
+    insert.run('syncing', 'syncing')
+    for (let i = 1; i <= 1001; i++) {
+      insert.run('pending_' + i, 'pending')
+      if (i === 51) expect(await store.countPendingOps()).toBe(51)
+    }
+    expect(await store.countPendingOps()).toBe(1001)
+  })
+
   it('persists both edits and their revisions through overlapping repository calls', async () => {
     const store = createSqliteNotesStore(driver)
     let tick = 0
