@@ -24,11 +24,10 @@ export function useSyncViewModel(): SyncViewModelState {
   const refreshPendingOperations = useCallback(async () => {
     if (syncEngine) {
       syncEngine.requestSync('manual')
-      const snapshot = syncEngine.getStatus()
-      setPendingOperations(snapshot.pendingOperations)
-      setSyncBadge(snapshot.status)
+      // The subscription below is the sole source of badge state.
+      await syncEngine.whenSettled()
     }
-  }, [setSyncBadge, syncEngine])
+  }, [syncEngine])
 
   useEffect(() => {
     if (!syncEngine) return

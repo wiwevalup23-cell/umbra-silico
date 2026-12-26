@@ -177,11 +177,12 @@ function createMockRepository() {
     countPendingOps: vi.fn(async () => 1001),
     getPendingOps: vi.fn(async () => [makeOperation(firstNoteId)]),
     getLastServerRevision: vi.fn(async () => 0),
-    markOpSynced: vi.fn(async () => undefined),
+    markOpSynced: vi.fn(async () => false),
+    isOpPending: vi.fn(async () => false),
     markOpFailed: vi.fn(async () => undefined),
     setLastServerRevision: vi.fn(async () => undefined),
-    applyRemoteChange: vi.fn(async () => undefined),
-    markConflict: vi.fn(async () => undefined),
+    applyRemoteChange: vi.fn(async () => true),
+    markConflict: vi.fn(async () => true),
   }
 
   return {
@@ -199,6 +200,7 @@ function createMockSyncEngine(initialSnapshot: SyncStatusSnapshot) {
     start: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     requestSync: vi.fn(),
+    whenSettled: vi.fn(async () => undefined),
     getStatus: vi.fn(() => snapshot),
     subscribe: vi.fn((listener) => {
       listeners.add(listener)
@@ -457,10 +459,23 @@ describe('ViewModel hooks', () => {
 
     expect(rendered.container.textContent).toBe('conflict:4')
 
+    let finish!: () => void
+    const cycle = new Promise<void>((resolve) => { finish = resolve })
+    vi.mocked(sync.engine.whenSettled).mockReturnValueOnce(cycle)
+    const reads = vi.mocked(sync.engine.getStatus).mock.calls.length
+    let settled = false
     await act(async () => {
-      await refreshPendingOperations?.()
+      const manual = refreshPendingOperations?.().then(() => { settled = true })
+      await Promise.resolve()
+      expect(settled).toBe(false)
+      sync.emit(makeSyncSnapshot({ status: 'idle', pendingOperations: 0 }))
+      finish()
+      await manual
     })
 
+    expect(settled).toBe(true)
+    expect(rendered.container.textContent).toBe('idle:0')
+    expect(sync.engine.getStatus).toHaveBeenCalledTimes(reads)
     expect(sync.engine.requestSync).toHaveBeenCalledWith('manual')
     expect(repository.countPendingOps).not.toHaveBeenCalled()
     expect(repository.getPendingOps).not.toHaveBeenCalled()

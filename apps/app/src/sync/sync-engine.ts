@@ -28,6 +28,8 @@ export interface SyncEngine {
   start(): Promise<void>
   stop(): Promise<void>
   requestSync(reason: SyncReason): void
+  /** Wait for the requested cycle and any request coalesced into it. */
+  whenSettled(): Promise<void>
   getStatus(): SyncStatusSnapshot
   subscribe(listener: (status: SyncStatusSnapshot) => void): SyncEngineUnsubscribe
 }
@@ -68,6 +70,9 @@ export class DefaultSyncEngine implements SyncEngine {
   private networkUnsubscribe: NetworkStateUnsubscribe | null = null
   private pendingSyncReason: SyncReason | null = null
   private pendingCountRequest = 0
+  private generation = 0
+  private onlineRequest: Promise<void> = Promise.resolve()
+  private offlineRequest: Promise<void> = Promise.resolve()
   private realtimeUnsubscribe: SyncEngineUnsubscribe | null = null
   private running = false
   private syncing = false
@@ -98,70 +103,63 @@ export class DefaultSyncEngine implements SyncEngine {
     }
 
     this.running = true
-    this.networkUnsubscribe = this.networkState.subscribe((state) => {
-      void this.handleNetworkChange(state)
-    })
+    const generation = ++this.generation
+    this.networkUnsubscribe = this.networkState.subscribe((state) => this.handleNetworkChange(state))
 
     try {
       await this.refreshPendingOperations()
-
-      if (!isOnline(this.networkState.getState())) {
-        this.setStatus({
-          lastError: null,
-          status: 'offline',
-        })
-        return
-      }
-
+      if (generation !== this.generation) return
       this.ensureRealtimeSubscription()
-      this.requestSync('startup')
+      if (isOnline(this.networkState.getState())) this.requestSync('startup')
+      else this.setStatus({ lastError: null, status: 'offline' })
     } catch (error) {
-      this.setStatus({
-        lastError: errorToString(error),
-        status: 'error',
-      })
+      if (generation === this.generation) {
+        this.setStatus({ lastError: errorToString(error), status: 'error' })
+      }
     }
   }
 
   async stop(): Promise<void> {
     this.running = false
+    this.generation++
+    this.pendingCountRequest++
     this.pendingSyncReason = null
     this.networkUnsubscribe?.()
     this.networkUnsubscribe = null
     this.realtimeUnsubscribe?.()
     this.realtimeUnsubscribe = null
-    await this.refreshPendingOperations()
-    this.setStatus({
-      lastError: null,
-      status: 'idle',
-    })
+    this.setStatus({ lastError: null, status: 'idle' })
   }
 
   requestSync(reason: SyncReason): void {
-    if (!this.running) {
-      return
-    }
-
+    if (!this.running) return
     if (!isOnline(this.networkState.getState())) {
-      this.setStatus({
-        lastError: null,
-        status: 'offline',
-      })
-      // No push will finish to update the badge while disconnected.
-      void this.refreshPendingOperations().catch((error: unknown) => {
-        if (this.running && !isOnline(this.networkState.getState())) {
-          this.setStatus({ lastError: errorToString(error) })
-        }
-      })
-      return
-    }
-
-    if (this.syncing) {
+      this.offlineRequest = this.refreshOffline()
+    } else if (this.syncing) {
       this.pendingSyncReason = reason
-      return
+    } else {
+      this.onlineRequest = this.runSync()
     }
+  }
 
-    void this.runSync()
+  async whenSettled(): Promise<void> {
+    const current = () => isOnline(this.networkState.getState()) ? this.onlineRequest : this.offlineRequest
+    let request: Promise<void>
+    do {
+      request = current()
+      await request
+    } while (this.running && request !== current())
+  }
+
+  private async refreshOffline(): Promise<void> {
+    this.setStatus({ status: 'offline', lastError: null })
+    try {
+      await this.refreshPendingOperations()
+    } catch (error) {
+      if (this.running && !isOnline(this.networkState.getState())) {
+        this.setStatus({ lastError: errorToString(error) })
+      }
+    }
   }
 
   getStatus(): SyncStatusSnapshot {
@@ -177,22 +175,17 @@ export class DefaultSyncEngine implements SyncEngine {
     }
   }
 
-  private async handleNetworkChange(state: NetworkState): Promise<void> {
-    if (!this.running) {
-      return
-    }
-
+  private handleNetworkChange(state: NetworkState): void {
+    if (!this.running) return
+    this.generation++
+    this.pendingCountRequest++
     if (!isOnline(state)) {
+      this.pendingSyncReason = null
       this.realtimeUnsubscribe?.()
       this.realtimeUnsubscribe = null
-      await this.refreshPendingOperations()
-      this.setStatus({
-        lastError: null,
-        status: 'offline',
-      })
+      this.offlineRequest = this.refreshOffline()
       return
     }
-
     this.ensureRealtimeSubscription()
     this.requestSync('network-online')
   }
@@ -218,105 +211,111 @@ export class DefaultSyncEngine implements SyncEngine {
       return
     }
 
+    const generation = this.generation
     try {
       const result = await applyRemoteChange({
         change,
         clock: this.clock,
         noteRepository: this.noteRepository,
       })
-
+      if (generation !== this.generation) return
       await this.refreshPendingOperations()
-
+      if (generation !== this.generation) return
       if (result === 'conflict') {
-        this.setStatus({
-          lastError: null,
-          status: 'conflict',
-        })
-      } else {
-        this.setStatus({
-          lastError: null,
-          lastSyncedAt: this.clock(),
-          status: 'idle',
-        })
+        this.setStatus({ lastError: null, status: 'conflict' })
+      } else if (!this.syncing && result === 'applied') {
+        this.setStatus({ lastError: null, lastSyncedAt: this.clock(), status: 'idle' })
       }
     } catch (error) {
-      this.setStatus({
-        lastError: errorToString(error),
-        status: 'error',
-      })
+      if (generation === this.generation) {
+        this.setStatus({ lastError: errorToString(error), status: 'error' })
+      }
     }
   }
 
   private async runSync(): Promise<void> {
-    if (!this.running || this.syncing) {
-      return
-    }
+    const generation = this.generation
+    const active = () => this.running && generation === this.generation &&
+      isOnline(this.networkState.getState())
 
     this.syncing = true
-    this.setStatus({
-      lastError: null,
-      status: 'syncing',
-    })
-
+    this.setStatus({ lastError: null, status: 'syncing' })
     try {
-      const outboxResult = await processOutbox({
-        limit: this.outboxLimit,
-        noteRepository: this.noteRepository,
-        remoteGateway: this.remoteGateway,
-        retryPolicy: this.retryPolicy,
-        sleep: this.sleep,
-      })
-      const lastRevision = await this.noteRepository.getLastServerRevision()
-      const pullResult = await pullRemoteChanges({
-        clock: this.clock,
-        limit: this.pullLimit,
-        noteRepository: this.noteRepository,
-        remoteGateway: this.remoteGateway,
-        sinceRevision: lastRevision,
-      })
+      let pending = await this.refreshPendingOperations()
+      while (active() && pending > 0) {
+        const batch = await processOutbox({
+          limit: this.outboxLimit,
+          noteRepository: this.noteRepository,
+          remoteGateway: this.remoteGateway,
+          retryPolicy: this.retryPolicy,
+          sleep: this.sleep,
+          shouldContinue: active,
+        })
+        if (!active()) return
+        const remaining = await this.refreshPendingOperations()
+        if (batch.failed.length) throw new Error(`${batch.failed.length} outbox operation(s) failed.`)
+        if (remaining > 0 && remaining >= pending) {
+          // A concurrent local save schedules another pass and can replace
+          // the rows we just sent. Otherwise stop instead of spinning.
+          if (this.pendingSyncReason === 'outbox-change') return
+          throw new Error('Outbox made no progress.')
+        }
+        pending = remaining
+      }
 
+      if (!active()) return
+      let sinceRevision = await this.noteRepository.getLastServerRevision()
+      let conflicts = 0
+      while (active()) {
+        const page = await pullRemoteChanges({
+          clock: this.clock,
+          limit: this.pullLimit,
+          noteRepository: this.noteRepository,
+          remoteGateway: this.remoteGateway,
+          sinceRevision,
+          shouldContinue: active,
+        })
+        if (!active()) return
+        conflicts += page.conflicts
+        if (page.changes.length < this.pullLimit) break
+        if (page.nextRevision === null || page.nextRevision <= sinceRevision) {
+          throw new Error('Remote pull made no progress.')
+        }
+        sinceRevision = page.nextRevision
+      }
+      if (!active()) return
       await this.refreshPendingOperations()
-
-      if (outboxResult.failed.length > 0) {
-        this.setStatus({
-          lastError: `${outboxResult.failed.length} outbox operation(s) failed.`,
-          status: 'error',
-        })
-      } else if (pullResult.conflicts > 0) {
+      if (active()) {
         this.setStatus({
           lastError: null,
           lastSyncedAt: this.clock(),
-          status: 'conflict',
-        })
-      } else {
-        this.setStatus({
-          lastError: null,
-          lastSyncedAt: this.clock(),
-          status: 'idle',
+          status: conflicts || this.status.status === 'conflict' ? 'conflict' : 'idle',
         })
       }
     } catch (error) {
-      await this.refreshPendingOperations()
-      this.setStatus({
-        lastError: errorToString(error),
-        status: 'error',
-      })
+      if (active()) this.setStatus({ lastError: errorToString(error), status: 'error' })
     } finally {
       this.syncing = false
-
       if (this.pendingSyncReason) {
         const nextReason = this.pendingSyncReason
         this.pendingSyncReason = null
         this.requestSync(nextReason)
+      } else if (this.running && !isOnline(this.networkState.getState())) {
+        // The last in-flight operation may have been acknowledged after disconnect.
+        this.offlineRequest = this.refreshOffline()
       }
     }
   }
 
-  private async refreshPendingOperations(): Promise<void> {
+  private async refreshPendingOperations(): Promise<number> {
     const request = ++this.pendingCountRequest
-    const pendingOperations = await this.noteRepository.countPendingOps()
-    if (request === this.pendingCountRequest) {
-      this.setStatus({ pendingOperations })
+    try {
+      const pendingOperations = await this.noteRepository.countPendingOps()
+      if (request === this.pendingCountRequest) this.setStatus({ pendingOperations })
+      return pendingOperations
+    } catch (error) {
+      if (request === this.pendingCountRequest) throw error
+      return this.status.pendingOperations
     }
   }
 

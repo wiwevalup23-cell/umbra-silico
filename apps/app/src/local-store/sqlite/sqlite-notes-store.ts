@@ -1,5 +1,6 @@
 import type {
   LocalNotesStore,
+  NoteAcknowledgement,
   StoredAutomationEventRow,
   StoredCryptoProfileRow,
   StoredFolderRow,
@@ -13,12 +14,12 @@ import {
   folderToRow,
   noteToRow,
   operationToRow,
+  orderedOperations,
   rowToAutomationEvent,
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
   rowToNote,
-  rowToOperation,
   rowMatchesSearch,
   type StoredNoteListRow,
   type StoredNoteSearchRow,
@@ -395,17 +396,31 @@ export class SqliteNotesStore implements LocalNotesStore {
     return row.total
   }
 
+  async isOpPending(opId: string) {
+    const rows = await this.db.select<{ pending: number }>(
+      "select 1 as pending from note_ops where op_id = $1 and status = 'pending'", [opId],
+    )
+    return rows.length > 0
+  }
+
   async listPendingOps(limit: number) {
+    if (limit <= 0) return []
+    // Include the cutoff timestamp in full. Both probes use the existing
+    // (status, created_at) index and never sort or parse JSON in SQLite.
     const rows = await this.db.select<StoredSyncOperationRow>(
       `select ${opColumns}
        from note_ops
        where status = $1
-       order by created_at asc
-       limit $2`,
+         and created_at <= coalesce(
+           (select created_at from note_ops where status = $1
+            order by created_at asc limit 1 offset ($2 - 1)),
+           (select max(created_at) from note_ops where status = $1)
+         )
+       order by created_at asc`,
       ['pending', limit],
     )
 
-    return rows.map(rowToOperation)
+    return orderedOperations(rows, 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {
@@ -417,7 +432,7 @@ export class SqliteNotesStore implements LocalNotesStore {
       [noteId],
     )
 
-    return rows.map(rowToOperation)
+    return orderedOperations(rows, 'newest')
   }
 
   async listNoteOpSummaries(noteId: NoteId) {
@@ -442,13 +457,30 @@ export class SqliteNotesStore implements LocalNotesStore {
     )
   }
 
-  async markOpSynced(opId: string) {
-    await this.db.execute(
-      `update note_ops
-       set status = $1, last_error = null
-       where op_id = $2`,
-      ['synced', opId],
+  async markOpSynced(opId: string, ack?: NoteAcknowledgement) {
+    const mark = {
+      query: `update note_ops
+              set status = $1, last_error = null
+              where op_id = $2`,
+      bindValues: ['synced', opId],
+    }
+    if (!ack) return (await this.db.execute(mark.query, mark.bindValues)).rowsAffected > 0
+
+    const [known] = await this.db.select<{ noteId: string }>(
+      'select note_id as noteId from note_ops where op_id = $1', [opId],
     )
+    if (known?.noteId !== ack.noteId) return false
+    await this.executeTransaction([
+      mark,
+      {
+        query: `update notes
+                set sync_status = 'synced', remote_revision = $1, base_remote_revision = $1
+                where id = $2 and last_op_id = $3 and sync_status <> 'conflict'
+                  and coalesce(remote_revision, 0) < $1 and coalesce(base_remote_revision, 0) < $1`,
+        bindValues: [ack.remoteRevision, ack.noteId, opId],
+      },
+    ])
+    return true
   }
 
   async markOpFailed(opId: string, error: string) {
@@ -457,7 +489,7 @@ export class SqliteNotesStore implements LocalNotesStore {
        set status = $1,
            last_error = $2,
            attempt_count = attempt_count + 1
-       where op_id = $3`,
+       where op_id = $3 and status = 'pending'`,
       ['failed', error, opId],
     )
   }

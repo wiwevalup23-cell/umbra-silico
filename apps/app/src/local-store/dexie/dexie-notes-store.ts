@@ -1,4 +1,4 @@
-import type { LocalNotesStore } from '@/local-store/contracts'
+import type { LocalNotesStore, NoteAcknowledgement } from '@/local-store/contracts'
 import { createDexieDatabase, type SiliconDexieDatabase } from '@/local-store/dexie/dexie-db'
 import {
   assertOperation,
@@ -7,12 +7,12 @@ import {
   folderToRow,
   noteToRow,
   operationToRow,
+  orderedOperations,
   rowToAutomationEvent,
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
   rowToNote,
-  rowToOperation,
   rowMatchesSearch,
 } from '@/local-store/serialization'
 import type {
@@ -160,21 +160,24 @@ export class DexieNotesStore implements LocalNotesStore {
     return this.db.noteOps.where('status').equals('pending').count()
   }
 
+  async isOpPending(opId: string) {
+    return (await this.db.noteOps.get(opId))?.status === 'pending'
+  }
+
   async listPendingOps(limit: number) {
     const rows = await this.db.noteOps
       .where('status')
       .equals('pending')
       .sortBy('createdAt')
 
-    return rows.slice(0, limit).map(rowToOperation)
+    return orderedOperations(rows, 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {
     const rows = await this.db.noteOps.where('noteId').equals(noteId).toArray()
 
-    return rows
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-      .map(rowToOperation)
+    rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    return orderedOperations(rows, 'newest')
   }
 
   async listNoteOpSummaries(noteId: NoteId) {
@@ -193,24 +196,37 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.noteOps.bulkDelete([...opIds])
   }
 
-  async markOpSynced(opId: string) {
-    await this.db.noteOps.update(opId, {
-      status: 'synced',
-      lastError: null,
+  async markOpSynced(opId: string, ack?: NoteAcknowledgement) {
+    return this.db.transaction('rw', this.db.notes, this.db.noteOps, async () => {
+      const op = await this.db.noteOps.get(opId)
+      if (!op || (ack && op.noteId !== ack.noteId)) return false
+      if (op.status !== 'synced') {
+        await this.db.noteOps.update(opId, { status: 'synced', lastError: null })
+      }
+      if (ack) {
+        const note = await this.db.notes.get(ack.noteId)
+        if (note?.lastOpId === opId && note.syncStatus !== 'conflict' &&
+          ack.remoteRevision > Math.max(note.remoteRevision ?? 0, note.baseRemoteRevision ?? 0)) {
+          await this.db.notes.update(ack.noteId, {
+            remoteRevision: ack.remoteRevision,
+            baseRemoteRevision: ack.remoteRevision,
+            syncStatus: 'synced',
+          })
+        }
+      }
+      return true
     })
   }
 
   async markOpFailed(opId: string, error: string) {
-    const row = await this.db.noteOps.get(opId)
-
-    if (!row) {
-      return
-    }
-
-    await this.db.noteOps.update(opId, {
-      status: 'failed',
-      lastError: error,
-      attemptCount: row.attemptCount + 1,
+    await this.db.transaction('rw', this.db.noteOps, async () => {
+      const row = await this.db.noteOps.get(opId)
+      if (row?.status !== 'pending') return
+      await this.db.noteOps.update(opId, {
+        status: 'failed',
+        lastError: error,
+        attemptCount: row.attemptCount + 1,
+      })
     })
   }
 

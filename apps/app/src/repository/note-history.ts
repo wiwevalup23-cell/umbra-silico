@@ -51,6 +51,7 @@ export function selectExpiredNoteOps(
   ops: readonly RetainableOp[],
   now: string,
   policy: NoteHistoryRetentionPolicy = defaultNoteHistoryRetention,
+  currentOpId?: string | null,
 ): string[] {
   if (ops.length <= 1) {
     return []
@@ -64,9 +65,9 @@ export function selectExpiredNoteOps(
   const expired: string[] = []
 
   ordered.forEach((op, index) => {
-    // The newest snapshot is the note's current state as far as sync is
-    // concerned, so it is never a candidate.
-    if (index === 0) {
+    // Older builds can have ties or a clock rollback. Protect the persisted
+    // identity even if it sorts behind another snapshot.
+    if (index === 0 || op.opId === currentOpId) {
       return
     }
 

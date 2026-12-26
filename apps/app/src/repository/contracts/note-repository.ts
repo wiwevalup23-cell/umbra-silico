@@ -86,16 +86,20 @@ export interface NoteRepository {
   restoreNoteVersion(noteId: NoteId, opId: string): Promise<void>
 
   countPendingOps(): Promise<number>
+  isOpPending(noteId: NoteId, opId: string): Promise<boolean>
   getPendingOps(limit: number): Promise<SyncOperation[]>
   getLastServerRevision(): Promise<number>
-  markOpSynced(opId: string, remoteRevision: number): Promise<void>
+  /** Acknowledge only a known local operation. Never replay its snapshot. */
+  markOpSynced(opId: string, remoteRevision: number, noteId: NoteId): Promise<boolean>
   markOpFailed(opId: string, error: string): Promise<void>
   setLastServerRevision(remoteRevision: number): Promise<void>
 
-  applyRemoteChange(change: RemoteNoteChange): Promise<void>
+  /** False means the decision raced a local write and needs re-evaluation. */
+  applyRemoteChange(change: RemoteNoteChange, expected?: NoteDetail | null): Promise<boolean>
   markConflict(
     noteId: NoteId,
     conflict: ConflictRecord,
     remoteChange?: RemoteNoteChange,
-  ): Promise<void>
+    expected?: NoteDetail,
+  ): Promise<boolean>
 }

@@ -1,6 +1,6 @@
 import type { NoteRepository } from '@/repository/contracts'
 import type { RemoteNoteChange } from '@/shared/contracts'
-import { decideRemoteChange, type ConflictClock } from '@/sync/conflict-policy'
+import { decideRemoteChange, extractRemoteNote, type ConflictClock } from '@/sync/conflict-policy'
 import type { SupabaseRemoteGateway } from '@/sync/supabase'
 
 export type RemotePullResult = {
@@ -26,23 +26,31 @@ export async function applyRemoteChange({
   clock: ConflictClock
   noteRepository: NoteRepository
 }): Promise<'applied' | 'conflict' | 'skipped'> {
-  const localNote = await noteRepository.getNote(change.noteId)
-  const decision = decideRemoteChange(localNote, change, clock)
-
-  if (decision.action === 'apply') {
-    await noteRepository.applyRemoteChange(change)
-    await noteRepository.setLastServerRevision(change.serverRevision)
-    return 'applied'
+  const remote = extractRemoteNote(change)
+  // Device IDs can coincide across installations. Only an operation retained
+  // for this note proves that an incoming snapshot is our own echo.
+  if (remote?.lastOpId && await noteRepository.markOpSynced(
+    remote.lastOpId, change.serverRevision, change.noteId,
+  )) {
+    return 'skipped'
   }
 
-  if (decision.action === 'conflict') {
-    await noteRepository.markConflict(change.noteId, decision.conflict, change)
-    await noteRepository.setLastServerRevision(change.serverRevision)
-    return 'conflict'
+  let local = await noteRepository.getNote(change.noteId)
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const decision = decideRemoteChange(local, change, clock, remote)
+    if (decision.action === 'skip') return 'skipped'
+    if (decision.action === 'apply') {
+      if (await noteRepository.applyRemoteChange(change, local)) return 'applied'
+    } else if (local && await noteRepository.markConflict(change.noteId, decision.conflict, change, local)) {
+      return 'conflict'
+    }
+    // The note changed between the read and the queued write. A concurrent
+    // purge wins, otherwise classify the fresh revision again.
+    local = await noteRepository.getNote(change.noteId)
+    if (!local) return 'skipped'
   }
-
-  await noteRepository.setLastServerRevision(change.serverRevision)
-  return 'skipped'
+  // Leave the pull cursor unchanged if an active writer keeps winning.
+  throw new Error('Note changed repeatedly during sync. Retry on the next pull.')
 }
 
 export async function pullRemoteChanges({
@@ -50,9 +58,11 @@ export async function pullRemoteChanges({
   limit = 500,
   noteRepository,
   remoteGateway,
+  shouldContinue = () => true,
   sinceRevision,
 }: RemotePullDependencies & {
   limit?: number
+  shouldContinue?: () => boolean
   sinceRevision: number
 }): Promise<RemotePullResult> {
   const changes = await remoteGateway.pullSince(sinceRevision, limit)
@@ -62,6 +72,7 @@ export async function pullRemoteChanges({
   let nextRevision: number | null = null
 
   for (const change of changes) {
+    if (!shouldContinue()) break
     const result = await applyRemoteChange({
       change,
       clock,
@@ -78,6 +89,10 @@ export async function pullRemoteChanges({
 
     nextRevision = Math.max(nextRevision ?? 0, change.serverRevision)
   }
+
+  // A push or realtime event may leap over unseen rows. Only an ordered
+  // pull can advance the durable cursor without creating a gap.
+  if (nextRevision !== null) await noteRepository.setLastServerRevision(nextRevision)
 
   return {
     applied,

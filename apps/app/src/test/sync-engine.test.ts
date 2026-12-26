@@ -268,6 +268,10 @@ class MemoryNoteRepository implements NoteRepository {
     return this.operations.filter((operation) => operation.status === 'pending').length
   }
 
+  async isOpPending(id: NoteId, opId: string) {
+    return this.operations.some((op) => op.noteId === id && op.opId === opId && op.status === 'pending')
+  }
+
   async getPendingOps(limit: number): Promise<SyncOperation[]> {
     return this.operations.filter((operation) => operation.status === 'pending').slice(0, limit)
   }
@@ -276,14 +280,16 @@ class MemoryNoteRepository implements NoteRepository {
     return this.lastServerRevision
   }
 
-  async markOpSynced(opId: string, remoteRevision: number): Promise<void> {
-    const operation = this.operations.find((candidate) => candidate.opId === opId)
-
-    if (operation) {
-      operation.status = 'synced'
+  async markOpSynced(opId: string, remoteRevision: number, id: NoteId) {
+    const operation = this.operations.find((op) => op.opId === opId && op.noteId === id)
+    if (!operation) return false
+    operation.status = 'synced'
+    const note = this.notes.get(id)
+    if (note?.lastOpId === opId && note.syncStatus !== 'conflict' &&
+      remoteRevision > (note.remoteRevision ?? 0)) {
+      this.notes.set(id, { ...note, syncStatus: 'synced', remoteRevision, baseRemoteRevision: remoteRevision })
     }
-
-    await this.setLastServerRevision(remoteRevision)
+    return true
   }
 
   async markOpFailed(opId: string, error: string): Promise<void> {
@@ -302,17 +308,17 @@ class MemoryNoteRepository implements NoteRepository {
     this.lastServerRevision = Math.max(this.lastServerRevision, remoteRevision)
   }
 
-  async applyRemoteChange(change: RemoteNoteChange): Promise<void> {
+  async applyRemoteChange(change: RemoteNoteChange) {
     this.appliedChanges.push(change)
     this.notes.set(change.noteId, mapRemoteChangeToLocalNote(change))
-    await this.setLastServerRevision(change.serverRevision)
+    return true
   }
 
   async markConflict(
     noteId: NoteId,
     conflict: ConflictRecord,
     remoteChange?: RemoteNoteChange,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const note = this.notes.get(noteId)
 
     if (note) {
@@ -355,6 +361,7 @@ class MemoryNoteRepository implements NoteRepository {
     }
 
     this.conflicts.push(conflict)
+    return true
   }
 }
 
@@ -408,6 +415,169 @@ class FakeRemoteGateway implements SupabaseRemoteGateway {
 }
 
 describe('DefaultSyncEngine', () => {
+  function queueFixture(size: number) {
+    const note = makeNote(noteId, 'Draft', 'Queue')
+    const operations = Array.from({ length: size }, (_, i) => ({
+      ...makeOperation(note), opId: operationIdSchema.parse('op_' + i),
+    }))
+    const repository = new MemoryNoteRepository([note], operations)
+    const gateway = new FakeRemoteGateway()
+    const network = new ManualNetworkStateMonitor('online')
+    const engine = new DefaultSyncEngine({
+      networkState: network,
+      noteRepository: repository,
+      remoteGateway: gateway,
+      sleep: async () => undefined,
+    })
+    return { engine, gateway, network, repository, operations }
+  }
+
+  it.each([0, 50, 51, 1001])('drains %i operations in one cycle of bounded batches', async (size) => {
+    const { engine, gateway, repository, operations } = queueFixture(size)
+    const read = vi.spyOn(repository, 'getPendingOps')
+    await engine.start()
+    await engine.whenSettled()
+    expect(gateway.pullRequests).toHaveLength(1)
+    expect(gateway.pushedOperations.map((op) => op.opId)).toEqual(operations.map((op) => op.opId))
+    expect(read).toHaveBeenCalledTimes(Math.ceil(size / 50))
+    expect(read.mock.calls.every(([limit]) => limit === 50)).toBe(true)
+    expect(engine.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    await engine.stop()
+  })
+
+  it('stops a stalled outbox without replaying the first batch', async () => {
+    const { engine, gateway, repository } = queueFixture(51)
+    vi.spyOn(repository, 'markOpSynced').mockResolvedValue(false)
+    await engine.start()
+    await waitFor(() => expect(engine.getStatus().status).toBe('error'))
+    expect(gateway.pushedOperations).toHaveLength(50)
+    expect(engine.getStatus().pendingOperations).toBe(51)
+    expect(engine.getStatus().lastError).toMatch(/progress/i)
+    await engine.stop()
+  })
+
+  it('does not retry an operation already confirmed over realtime', async () => {
+    const { engine, gateway, repository } = queueFixture(1)
+    const push = vi.spyOn(gateway, 'pushOperation').mockImplementation(async (op) => {
+      await repository.markOpSynced(op.opId, 20, op.noteId)
+      throw new Error('HTTP response lost')
+    })
+    await engine.start()
+    await engine.whenSettled()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(repository.failedOps).toEqual([])
+    expect(engine.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    await engine.stop()
+  })
+
+  it('waits for a reconnected cycle coalesced behind an earlier request', async () => {
+    const { engine, gateway, network } = queueFixture(1)
+    let finish!: (revision: number) => void
+    const delay = new Promise<number>((resolve) => { finish = resolve })
+    const push = vi.spyOn(gateway, 'pushOperation').mockReturnValueOnce(delay)
+    await engine.start()
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
+    network.setState('offline')
+    network.setState('online')
+    engine.requestSync('manual')
+    let complete = false
+    const done = engine.whenSettled().then(() => { complete = true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(complete).toBe(false)
+    finish(20)
+    await done
+    expect(gateway.pullRequests).toHaveLength(1)
+    expect(engine.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    await engine.stop()
+  })
+
+  it('pulls every page in order and stops a repeated page', async () => {
+    const { network, gateway, repository } = queueFixture(0)
+    const peer = makeNote(noteId, 'Peer', 'Body', 'synced')
+    const page = [makeRemoteChange(peer, 8), makeRemoteChange(peer, 9)]
+    const pull = vi.spyOn(gateway, 'pullSince').mockResolvedValueOnce(page)
+      .mockResolvedValueOnce([makeRemoteChange(peer, 10)])
+    const engine = new DefaultSyncEngine({
+      networkState: network, noteRepository: repository, remoteGateway: gateway, pullLimit: 2,
+    })
+    await engine.start()
+    await engine.whenSettled()
+    expect(pull.mock.calls).toEqual([[0, 2], [9, 2]])
+    expect(await repository.getLastServerRevision()).toBe(10)
+    pull.mockResolvedValue(page)
+    engine.requestSync('manual')
+    await engine.whenSettled()
+    expect(engine.getStatus()).toMatchObject({ status: 'error' })
+    expect(await repository.getLastServerRevision()).toBe(10)
+    expect(pull).toHaveBeenCalledTimes(3)
+    await engine.stop()
+  })
+
+  it('halts on a permanent failure and leaves later operations pending', async () => {
+    const { engine, gateway, repository } = queueFixture(51)
+    gateway.pushFailuresRemaining = 3
+    await engine.start()
+    await waitFor(() => expect(engine.getStatus().status).toBe('error'))
+    expect(repository.failedOps).toEqual(['op_0'])
+    expect(gateway.pushedOperations).toHaveLength(3)
+    expect(engine.getStatus().pendingOperations).toBe(50)
+    expect(gateway.pullRequests).toHaveLength(0)
+    await engine.stop()
+  })
+
+  it.each(['stop', 'offline'])('halts mid-batch on %s and resumes after reconnect', async (action) => {
+    const { engine, gateway, network } = queueFixture(51)
+    let finish!: (revision: number) => void
+    const delayed = new Promise<number>((resolve) => { finish = resolve })
+    const push = vi.spyOn(gateway, 'pushOperation').mockReturnValueOnce(delayed)
+    await engine.start()
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
+    if (action === 'stop') await engine.stop()
+    else network.setState('offline')
+    finish(10)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(gateway.pullRequests).toHaveLength(0)
+    expect(engine.getStatus().status).toBe(action === 'stop' ? 'idle' : 'offline')
+    if (action === 'stop') await engine.start()
+    else network.setState('online')
+    await waitFor(() => expect(gateway.pullRequests).toHaveLength(1))
+    expect(push).toHaveBeenCalledTimes(51)
+    expect(engine.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    await engine.stop()
+  })
+
+  it('leaves an interrupted retry pending while offline', async () => {
+    const { gateway, network, repository } = queueFixture(1)
+    gateway.pushFailuresRemaining = 3
+    const engine = new DefaultSyncEngine({
+      networkState: network, noteRepository: repository, remoteGateway: gateway,
+      sleep: async () => { network.setState('offline') },
+    })
+    await engine.start()
+    await waitFor(() => expect(gateway.pushedOperations.length).toBeGreaterThan(0))
+    expect(gateway.pushedOperations).toHaveLength(1)
+    expect(repository.failedOps).toEqual([])
+    expect(engine.getStatus()).toMatchObject({ status: 'offline', pendingOperations: 1 })
+    await engine.stop()
+  })
+
+  it('discards an older rejected offline count after a newer result', async () => {
+    const { engine, network, repository } = queueFixture(0)
+    network.setState('offline')
+    await engine.start()
+    let fail!: (error: Error) => void
+    const earlier = new Promise<number>((_, reject) => { fail = reject })
+    vi.spyOn(repository, 'countPendingOps').mockReturnValueOnce(earlier).mockResolvedValueOnce(7)
+    engine.requestSync('outbox-change')
+    engine.requestSync('manual')
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(7))
+    fail(new Error('stale count'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(engine.getStatus()).toMatchObject({ status: 'offline', pendingOperations: 7, lastError: null })
+    await engine.stop()
+  })
+
   it.each([0, 51, 1001])('reports all %i pending operations without loading a batch', async (size) => {
     const note = makeNote(noteId, 'Draft', 'Test')
     const operations = Array.from({ length: size + 2 }, (_, i) => ({
@@ -491,7 +661,9 @@ describe('DefaultSyncEngine', () => {
     })
 
     expect((await repository.getNote(note.id))?.syncStatus).toBe('synced')
-    expect(await repository.getLastServerRevision()).toBe(10)
+    expect((await repository.getNote(note.id))?.remoteRevision).toBe(10)
+    expect(remoteGateway.pullRequests[0].serverRevision).toBe(0)
+    expect(await repository.getLastServerRevision()).toBe(0)
     await engine.stop()
     expect(readBatch).toHaveBeenCalledExactlyOnceWith(50)
   })
@@ -619,7 +791,8 @@ describe('DefaultSyncEngine', () => {
     })
 
     expect((await repository.getNote(noteId))?.syncStatus).toBe('synced')
-    expect(await repository.getLastServerRevision()).toBe(44)
+    expect((await repository.getNote(noteId))?.remoteRevision).toBe(44)
+    expect(await repository.getLastServerRevision()).toBe(0)
     await engine.stop()
     expect(remoteGateway.listenerCount()).toBe(0)
   })

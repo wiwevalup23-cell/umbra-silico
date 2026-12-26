@@ -115,11 +115,12 @@ function createMockRepository(note: NoteDetail | null = makePlainNote()): NoteRe
     countPendingOps: vi.fn(async () => 0),
     getPendingOps: vi.fn(async () => []),
     getLastServerRevision: vi.fn(async () => 0),
-    markOpSynced: vi.fn(async () => undefined),
+    markOpSynced: vi.fn(async () => false),
+    isOpPending: vi.fn(async () => false),
     markOpFailed: vi.fn(async () => undefined),
     setLastServerRevision: vi.fn(async () => undefined),
-    applyRemoteChange: vi.fn(async () => undefined),
-    markConflict: vi.fn(async () => undefined),
+    applyRemoteChange: vi.fn(async () => true),
+    markConflict: vi.fn(async () => true),
   }
 }
 
