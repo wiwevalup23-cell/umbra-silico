@@ -53,7 +53,19 @@ export type ImportImageHandler = (
   file: File,
 ) => Promise<ImportedImageInfo>
 
+export type EditorSaveFailure = {
+  closed: boolean
+  field: 'document' | 'title'
+  noteId: NoteId
+}
+
 export type EditorShellApi = {
+  /** Drops pending unsaved changes after the user confirms leaving anyway. */
+  discardPendingChanges(): void
+  /** Flushes unsaved title/body drafts while open; resolves `false` if saving failed. */
+  flushPendingChanges(): Promise<boolean>
+  /** True when a draft is queued, saving, or failed to save. */
+  hasPendingChanges(): boolean
   revealImage(imageId: string): void
 }
 
@@ -69,6 +81,7 @@ export type NoteEditorProps = {
   editorApiRef?: { current: EditorShellApi | null }
   imageResolver?: ImageSourceResolver | null
   onImportImage?: ImportImageHandler | null
+  onSaveError?: ((failure: EditorSaveFailure) => void) | null
   /** The workspace element that scrolls; see `EditorShellProps`. */
   scrollContainerRef?: RefObject<HTMLElement | null>
 }
@@ -106,6 +119,7 @@ export function NoteEditor({
   editorApiRef,
   imageResolver = null,
   onImportImage = null,
+  onSaveError = null,
   scrollContainerRef,
 }: NoteEditorProps) {
   const { t } = useTranslation()
@@ -116,11 +130,16 @@ export function NoteEditor({
   const [importingCount, setImportingCount] = useState(0)
   const [mathDraft, setMathDraft] = useState<MathEditorDraft | null>(null)
   const didFocusEmptyNoteRef = useRef(false)
+  const mountedRef = useRef(true)
+  const noteIdRef = useRef(note.id)
+  noteIdRef.current = note.id
+  const previousNoteIdRef = useRef(note.id)
   // Mounting adopts the note as delivered, so the editor starts out standing
   // for exactly the stored revision.
   const lastWrittenRevisionRef = useRef(note.localRevision)
   const onChangeDocumentRef = useRef(onChangeDocument)
   const onChangeTitleRef = useRef(onChangeTitle)
+  const onSaveErrorRef = useRef(onSaveError)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // The page frame is the block handle's origin for positioning and the target
   // for block drops. Handing over the element beats having the handle look for
@@ -129,40 +148,75 @@ export function NoteEditor({
   const insertImageFilesRef = useRef<
     ((files: File[], dropPos: number | null) => Promise<void>) | null
   >(null)
-  const documentAutosave = useMemo(
-    () =>
-      createDebouncedAutosave<DocumentAutosavePayload>({
-        delayMs: backgroundAutosaveIntervalMs,
-        onStatusChange: setDocumentStatus,
-        async save(payload) {
-          const revision = await onChangeDocumentRef.current(
-            payload.noteId,
-            createDocumentFromEditorDoc(payload.doc),
+  const documentAutosave = useMemo(() => {
+    const ownedNoteId = note.id
+    return createDebouncedAutosave<DocumentAutosavePayload>({
+      delayMs: backgroundAutosaveIntervalMs,
+      onError(_error, { closed, value }) {
+        onSaveErrorRef.current?.({
+          closed,
+          field: 'document',
+          noteId: value.noteId,
+        })
+      },
+      onStatusChange(nextStatus) {
+        if (mountedRef.current && noteIdRef.current === ownedNoteId) {
+          setDocumentStatus(nextStatus)
+        }
+      },
+      async save(payload) {
+        const revision = await onChangeDocumentRef.current(
+          payload.noteId,
+          createDocumentFromEditorDoc(payload.doc),
+        )
+        // Image reconciliation may finish after a later title write, and a
+        // previous note's final flush must never move the next note's cursor.
+        if (noteIdRef.current === payload.noteId) {
+          lastWrittenRevisionRef.current = Math.max(
+            lastWrittenRevisionRef.current,
+            revision,
           )
-          // Image reconciliation may finish after a later title write.
-          lastWrittenRevisionRef.current = Math.max(lastWrittenRevisionRef.current, revision)
-        },
-      }),
-    [],
-  )
-  const titleAutosave = useMemo(
-    () =>
-      createDebouncedAutosave<TitleAutosavePayload>({
-        delayMs: backgroundAutosaveIntervalMs,
-        onStatusChange: setTitleStatus,
-        async save(payload) {
-          // The title shares the note's revision counter with the document, so
-          // its writes have to be recorded here too or the next document
-          // delivery would look like somebody else's.
-          const revision = await onChangeTitleRef.current(
-            payload.noteId,
-            normalizeTitle(payload.title),
+        }
+      },
+    })
+  }, [note.id])
+  const titleAutosave = useMemo(() => {
+    const ownedNoteId = note.id
+    return createDebouncedAutosave<TitleAutosavePayload>({
+      delayMs: backgroundAutosaveIntervalMs,
+      onError(_error, { closed, value }) {
+        onSaveErrorRef.current?.({
+          closed,
+          field: 'title',
+          noteId: value.noteId,
+        })
+      },
+      onStatusChange(nextStatus) {
+        if (mountedRef.current && noteIdRef.current === ownedNoteId) {
+          setTitleStatus(nextStatus)
+        }
+      },
+      async save(payload) {
+        // The title shares the note's revision counter with the document, so
+        // its writes have to be recorded here too or the next document
+        // delivery would look like somebody else's.
+        const revision = await onChangeTitleRef.current(
+          payload.noteId,
+          normalizeTitle(payload.title),
+        )
+        if (noteIdRef.current === payload.noteId) {
+          lastWrittenRevisionRef.current = Math.max(
+            lastWrittenRevisionRef.current,
+            revision,
           )
-          lastWrittenRevisionRef.current = Math.max(lastWrittenRevisionRef.current, revision)
-        },
-      }),
-    [],
-  )
+        }
+      },
+    })
+  }, [note.id])
+  const documentAutosaveRef = useRef(documentAutosave)
+  documentAutosaveRef.current = documentAutosave
+  const titleAutosaveRef = useRef(titleAutosave)
+  titleAutosaveRef.current = titleAutosave
   const initialContent = useMemo(
     () => normalizeEditorContent(note.document),
     [note.document],
@@ -182,7 +236,10 @@ export function NoteEditor({
       handleKeyDown(_view, event) {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
           event.preventDefault()
-          void Promise.all([titleAutosave.flush(), documentAutosave.flush()])
+          void Promise.all([
+            titleAutosaveRef.current.flush(),
+            documentAutosaveRef.current.flush(),
+          ])
           return true
         }
 
@@ -224,10 +281,13 @@ export function NoteEditor({
     }),
     immediatelyRender: false,
     onBlur() {
-      void documentAutosave.flush()
+      void documentAutosaveRef.current.flush()
     },
     onUpdate({ editor }) {
-      documentAutosave.schedule({ doc: editor.state.doc, noteId: note.id })
+      documentAutosaveRef.current.schedule({
+        doc: editor.state.doc,
+        noteId: noteIdRef.current,
+      })
     },
   })
   const isEditorFocused = useEditorState({
@@ -261,15 +321,25 @@ export function NoteEditor({
       return
     }
 
+    const targetNoteId = noteIdRef.current
     let insertAt = dropPos
 
     for (const file of files) {
+      if (!mountedRef.current || noteIdRef.current !== targetNoteId || editor.isDestroyed) {
+        return
+      }
+
       setImportingCount((count) => count + 1)
 
       try {
         // The blob is fully persisted before the node lands in the document,
         // so the document only ever references stored images.
-        const imported = await onImportImage(note.id, file)
+        const imported = await onImportImage(targetNoteId, file)
+
+        if (!mountedRef.current || noteIdRef.current !== targetNoteId || editor.isDestroyed) {
+          return
+        }
+
         const attrs = {
           imageId: imported.imageId,
           naturalWidth: imported.width,
@@ -285,11 +355,15 @@ export function NoteEditor({
           editor.chain().focus().insertImageBlockAt(position, attrs).run()
         }
       } catch (error) {
-        setImportNotice(
-          error instanceof Error ? error.message : t('editor.imageImportFailed'),
-        )
+        if (mountedRef.current && noteIdRef.current === targetNoteId) {
+          setImportNotice(
+            error instanceof Error ? error.message : t('editor.imageImportFailed'),
+          )
+        }
       } finally {
-        setImportingCount((count) => Math.max(0, count - 1))
+        if (mountedRef.current) {
+          setImportingCount((count) => Math.max(0, count - 1))
+        }
       }
     }
   }
@@ -349,6 +423,25 @@ export function NoteEditor({
     }
 
     editorApiRef.current = {
+      discardPendingChanges() {
+        titleAutosaveRef.current.cancel()
+        documentAutosaveRef.current.cancel()
+      },
+      async flushPendingChanges() {
+        const [titleOk, documentOk] = await Promise.all([
+          titleAutosaveRef.current.flushNow(),
+          documentAutosaveRef.current.flushNow(),
+        ])
+        return titleOk && documentOk
+      },
+      hasPendingChanges() {
+        return (
+          titleAutosaveRef.current.hasPending() ||
+          documentAutosaveRef.current.hasPending() ||
+          titleAutosaveRef.current.getStatus() === 'error' ||
+          documentAutosaveRef.current.getStatus() === 'error'
+        )
+      },
       revealImage(imageId) {
         if (!editor) {
           return
@@ -443,8 +536,31 @@ export function NoteEditor({
   }, [onChangeTitle])
 
   useEffect(() => {
+    onSaveErrorRef.current = onSaveError
+  }, [onSaveError])
+
+  useEffect(() => {
     setMathDraft(null)
-  }, [note.id])
+
+    // Normally EditorShell remounts NoteEditor via `key={note.id}`. If NoteEditor
+    // is ever mounted directly and its `note.id` prop changes in place, reset
+    // revision tracking and content so the next note adopts cleanly.
+    if (previousNoteIdRef.current !== note.id) {
+      previousNoteIdRef.current = note.id
+      lastWrittenRevisionRef.current = note.localRevision
+      setTitleDraft(note.title)
+      setDocumentStatus('idle')
+      setTitleStatus('idle')
+      setImportNotice(null)
+
+      if (editor && !editor.isDestroyed) {
+        const nextContent = normalizeEditorContent(note.document)
+        if (!isSameContent(editor.getJSON(), nextContent)) {
+          editor.commands.setContent(nextContent, { emitUpdate: false })
+        }
+      }
+    }
+  }, [editor, note.document, note.id, note.localRevision, note.title])
 
   useEffect(() => {
     if (!editor) {
@@ -522,13 +638,17 @@ export function NoteEditor({
     lastWrittenRevisionRef.current = note.localRevision
   }, [documentAutosave, editor, isEditorFocused, note.document, note.localRevision])
 
-  useEffect(
-    () => () => {
-      void titleAutosave.flush()
-      void documentAutosave.flush()
-    },
-    [documentAutosave, note.id, titleAutosave],
-  )
+  useEffect(() => {
+    mountedRef.current = true
+    titleAutosave.activate()
+    documentAutosave.activate()
+
+    return () => {
+      mountedRef.current = false
+      void titleAutosave.close()
+      void documentAutosave.close()
+    }
+  }, [documentAutosave, titleAutosave])
 
   useEffect(() => {
     function flushPendingChanges() {
@@ -542,13 +662,28 @@ export function NoteEditor({
       }
     }
 
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      const hasUnsaved =
+        titleAutosave.hasPending() ||
+        documentAutosave.hasPending() ||
+        titleAutosave.getStatus() === 'error' ||
+        documentAutosave.getStatus() === 'error'
+
+      flushPendingChanges()
+
+      if (hasUnsaved) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
+    }
+
     document.addEventListener('visibilitychange', flushWhenHidden)
-    window.addEventListener('beforeunload', flushPendingChanges)
+    window.addEventListener('beforeunload', handleBeforeUnload)
     window.addEventListener('pagehide', flushPendingChanges)
 
     return () => {
       document.removeEventListener('visibilitychange', flushWhenHidden)
-      window.removeEventListener('beforeunload', flushPendingChanges)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
       window.removeEventListener('pagehide', flushPendingChanges)
     }
   }, [documentAutosave, titleAutosave])
@@ -672,6 +807,21 @@ export function NoteEditor({
           ref={fileInputRef}
           type="file"
         />
+      ) : null}
+
+      {autosaveState === 'error' ? (
+        <div aria-live="assertive" className="sn-editor-notice" role="alert">
+          <span>{t('editor.saveFailedNotice')}</span>
+          <button
+            className="sn-tool"
+            onClick={() => {
+              void Promise.all([titleAutosave.flush(), documentAutosave.flush()])
+            }}
+            type="button"
+          >
+            {t('editor.retrySave')}
+          </button>
+        </div>
       ) : null}
 
       {importingCount > 0 || importNotice ? (

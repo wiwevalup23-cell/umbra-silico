@@ -174,12 +174,25 @@ function analyzeBundle() {
   const swPrecacheMatches = {
     hasSw: swInfo.hasSw,
     totalEntries: swInfo.entries.length,
+    uniqueUrls: swInfo.uniqueUrls,
+    duplicateUrls: swInfo.duplicates.map((d) => d.url),
     conflictingDuplicateUrls: swInfo.conflictingDuplicates.map((d) => d.url),
     cachesCss: [...initialCss, ...deferredCss].every((c) => swText.includes(c.file)),
     cachesKatexFonts: swText.includes('KaTeX_Main-Regular'),
     cachesEditorChunk: deferredJs
       .filter((c) => c.file.includes('editor') || c.file.includes('chat'))
       .every((c) => swText.includes(c.file)),
+  }
+
+  if (
+    !swInfo.hasSw ||
+    swInfo.entries.length === 0 ||
+    swInfo.duplicates.length > 0 ||
+    swInfo.conflictingDuplicates.length > 0
+  ) {
+    throw new Error(
+      `Invalid dist/sw.js precache manifest: entries=${swInfo.entries.length}, duplicates=${swInfo.duplicates.length}, conflicts=${swInfo.conflictingDuplicates.length}`,
+    )
   }
 
   return {
@@ -217,12 +230,25 @@ function analyzeBundle() {
 function inspectSwManifest() {
   const swPath = path.join(distDir, 'sw.js')
   if (!fs.existsSync(swPath)) {
-    return { hasSw: false, conflictingDuplicates: [], entries: [] }
+    return {
+      hasSw: false,
+      conflictingDuplicates: [],
+      duplicates: [],
+      entries: [],
+      uniqueUrls: 0,
+    }
   }
   const swText = fs.readFileSync(swPath, 'utf8')
-  const match = swText.match(/precacheAndRoute\((\[[\s\S]*?\]),\{\}\)/)
+  const match = swText.match(/precacheAndRoute\(\s*(\[[\s\S]*?\])\s*,\s*\{\s*\}\s*\)/)
   if (!match) {
-    return { hasSw: true, conflictingDuplicates: [], entries: [] }
+    return {
+      hasSw: true,
+      conflictingDuplicates: [],
+      duplicates: [],
+      entries: [],
+      uniqueUrls: 0,
+      swText,
+    }
   }
   const entries = JSON.parse(
     match[1].replace(/([{,])(\s*)(url|revision):/g, '$1$2"$3":'),
@@ -233,32 +259,24 @@ function inspectSwManifest() {
     revs.push(entry.revision)
     byUrl.set(entry.url, revs)
   }
+  const duplicates = []
   const conflictingDuplicates = []
   for (const [url, revs] of byUrl) {
+    if (revs.length > 1) {
+      duplicates.push({ url, revisions: revs })
+    }
     if (new Set(revs).size > 1) {
       conflictingDuplicates.push({ url, revisions: revs })
     }
   }
-  return { hasSw: true, conflictingDuplicates, entries, swText }
-}
-
-function deduplicateSwText(swText) {
-  return swText.replace(
-    /precacheAndRoute\((\[[\s\S]*?\]),\{\}\)/,
-    (_full, rawArray) => {
-      const entries = JSON.parse(
-        rawArray.replace(/([{,])(\s*)(url|revision):/g, '$1$2"$3":'),
-      )
-      const deduped = new Map()
-      for (const entry of entries) {
-        const existing = deduped.get(entry.url)
-        if (!existing || (existing.revision === null && entry.revision !== null)) {
-          deduped.set(entry.url, entry)
-        }
-      }
-      return `precacheAndRoute(${JSON.stringify([...deduped.values()])},{})`
-    },
-  )
+  return {
+    hasSw: true,
+    conflictingDuplicates,
+    duplicates,
+    entries,
+    uniqueUrls: byUrl.size,
+    swText,
+  }
 }
 
 function closeServer(server) {
@@ -272,8 +290,7 @@ function closeServer(server) {
   })
 }
 
-function startStaticServer(rootDir, port, options = {}) {
-  const { deduplicateSw = false } = options
+function startStaticServer(rootDir, port) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const reqUrl = new globalThis.URL(req.url ?? '/', `http://127.0.0.1:${port}`)
@@ -293,10 +310,6 @@ function startStaticServer(rootDir, port, options = {}) {
       const ext = path.extname(filePath).toLowerCase()
       res.setHeader('Content-Type', mimeTypes.get(ext) ?? 'application/octet-stream')
       res.setHeader('Cache-Control', 'no-store')
-      if (deduplicateSw && rel === 'sw.js') {
-        res.end(deduplicateSwText(fs.readFileSync(filePath, 'utf8')))
-        return
-      }
       fs.createReadStream(filePath).pipe(res)
     })
     server.on('error', reject)
@@ -319,10 +332,12 @@ async function buildListHarness(outDir) {
   })
 }
 
+function resolvePythonBinary() {
+  return process.env.PLAYWRIGHT_PYTHON || process.env.PYTHON || 'python3'
+}
+
 function runPythonPlaywright(pythonCode, payload) {
-  const pyBin = fs.existsSync('/home/sega/miniconda3/bin/python')
-    ? '/home/sega/miniconda3/bin/python'
-    : 'python3'
+  const pyBin = resolvePythonBinary()
   return new Promise((resolve, reject) => {
     execFile(
       pyBin,
@@ -593,8 +608,8 @@ with sync_playwright() as p:
         n3_report["editorFirst"] = seed_and_check_first_open("editor-first")
         n3_report["chatFirst"] = seed_and_check_first_open("chat-first")
 
-        # Raw dist/sw.js offline probe (reports pre-existing vite.config.ts conflict honestly)
-        with tempfile.TemporaryDirectory(prefix="umbra-pwa-raw-") as profile_dir:
+        # Real unaltered dist/sw.js offline check (fails loudly if cache is empty or offline reload fails)
+        with tempfile.TemporaryDirectory(prefix="umbra-pwa-real-") as profile_dir:
             ctx = p.chromium.launch_persistent_context(
                 profile_dir,
                 headless=True,
@@ -605,20 +620,81 @@ with sync_playwright() as p:
             page = ctx.new_page()
             page.goto(url, wait_until="networkidle")
             page.wait_for_selector(".sn-note-list-shell", timeout=15000)
+            cache_summary = page.evaluate("""async () => {
+                const deadline = Date.now() + 20000;
+                while (Date.now() < deadline) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    const ks = await caches.keys();
+                    const out = {};
+                    let total = 0;
+                    for (const k of ks) {
+                        const n = (await (await caches.open(k)).keys()).length;
+                        out[k] = n;
+                        if (k.includes('precache')) total += n;
+                    }
+                    if (
+                        reg &&
+                        reg.active &&
+                        reg.active.state === 'activated' &&
+                        !reg.installing &&
+                        !reg.waiting &&
+                        navigator.serviceWorker.controller &&
+                        total > 0
+                    ) {
+                        return out;
+                    }
+                    await new Promise((r) => setTimeout(r, 100));
+                }
+                return {};
+            }""")
+            if not cache_summary or sum(cache_summary.values()) == 0:
+                raise RuntimeError(f"Precache is empty on unaltered dist/sw.js: {cache_summary}")
+            page.click('button[aria-label="Создать заметку"], button[aria-label="Create note"]')
+            page.wait_for_selector(".ProseMirror", timeout=15000)
+            page.locator(".ProseMirror").click()
+            page.keyboard.type("Offline $$E=mc^2$$ ")
+            page.wait_for_selector(".ProseMirror .katex", timeout=10000)
             page.wait_for_timeout(1200)
-            raw_caches = page.evaluate("async () => await caches.keys()")
             ctx.set_offline(True)
-            raw_offline_ok = True
-            raw_offline_error = None
-            try:
-                page.reload(wait_until="load", timeout=5000)
-            except Exception as exc:
-                raw_offline_ok = False
-                raw_offline_error = str(exc).splitlines()[0]
-            n3_report["rawDistPwaOffline"] = {
-                "cacheKeys": raw_caches,
-                "reloadOfflineOk": raw_offline_ok,
-                "error": raw_offline_error,
+            page.reload(wait_until="load")
+            page.wait_for_selector(".ProseMirror .katex", timeout=15000)
+            page.wait_for_timeout(400)
+            editor_offline = page.evaluate("""async () => {
+                await document.fonts.ready;
+                const mathml = document.querySelector('.katex-mathml');
+                const katexFonts = [...document.fonts].filter(f => f.family.includes('KaTeX') && f.status === 'loaded').map(f => f.family);
+                return {
+                    hasFormula: Boolean(document.querySelector('.ProseMirror .katex')),
+                    mathmlPosition: mathml ? getComputedStyle(mathml).position : null,
+                    loadedKatexFonts: [...new Set(katexFonts)],
+                    online: navigator.onLine,
+                };
+            }""")
+            page.keyboard.press("Control+k")
+            page.wait_for_selector(".sn-quick-switcher", timeout=10000)
+            page.locator('.sn-quick-switcher button[id$="action-template"]').click()
+            page.wait_for_selector(".sn-template-picker", timeout=10000)
+            page.locator('button[data-template="chat"]').click()
+            page.wait_for_selector(".sn-chat-shell", timeout=15000)
+            page.locator('.sn-chat-composer .ProseMirror').click()
+            page.keyboard.type("Offline chat $$a^2+b^2=c^2$$ ")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".sn-chat-bubble .katex", timeout=10000)
+            chat_offline = page.evaluate("""async () => {
+                await document.fonts.ready;
+                const mathml = document.querySelector('.sn-chat-bubble .katex-mathml');
+                const katexFonts = [...document.fonts].filter(f => f.family.includes('KaTeX') && f.status === 'loaded').map(f => f.family);
+                return {
+                    hasFormula: Boolean(document.querySelector('.sn-chat-bubble .katex')),
+                    mathmlPosition: mathml ? getComputedStyle(mathml).position : null,
+                    loadedKatexFonts: [...new Set(katexFonts)],
+                    online: navigator.onLine,
+                };
+            }""")
+            n3_report["realDistPwaOffline"] = {
+                "cacheSummary": cache_summary,
+                "editorOffline": editor_offline,
+                "chatOffline": chat_offline,
             }
             ctx.close()
 
@@ -639,108 +715,6 @@ print("STAGE1_PY_RESULT:" + json.dumps({
       warmups: 3,
       runs: 7,
     })
-
-    let deduplicatedSwOffline = null
-    if (verifyN3) {
-      await closeServer(server)
-      const dedupServer = await startStaticServer(distDir, port, { deduplicateSw: true })
-      try {
-        const pyOffline = `
-import json, os, tempfile
-from playwright.sync_api import sync_playwright
-
-cfg = json.loads(os.environ["STAGE1_PAYLOAD"])
-url = f"http://127.0.0.1:{cfg['port']}/"
-
-with sync_playwright() as p, tempfile.TemporaryDirectory(prefix="umbra-pwa-dedup-") as profile_dir:
-    ctx = p.chromium.launch_persistent_context(
-        profile_dir,
-        headless=True,
-        locale="ru",
-        viewport={"width": 1280, "height": 840},
-        service_workers="allow",
-    )
-    page = ctx.new_page()
-    page.goto(url, wait_until="networkidle")
-    page.wait_for_selector(".sn-note-list-shell", timeout=15000)
-    page.wait_for_function(
-        "async () => (await caches.keys()).some(k => k.includes('precache')) && Boolean(navigator.serviceWorker.controller)",
-        timeout=20000,
-    )
-    cache_summary = page.evaluate("""async () => {
-        const ks = await caches.keys();
-        const out = {};
-        for (const k of ks) out[k] = (await (await caches.open(k)).keys()).length;
-        return out;
-    }""")
-    # Create a note with a formula online, let autosave persist to IndexedDB
-    page.click('button[aria-label="Создать заметку"], button[aria-label="Create note"]')
-    page.wait_for_selector(".ProseMirror", timeout=15000)
-    page.locator(".ProseMirror").click()
-    page.keyboard.type("Offline $$E=mc^2$$ ")
-    page.wait_for_selector(".ProseMirror .katex", timeout=10000)
-    page.wait_for_timeout(1200)
-    # Go offline and reload into the persisted note + open a new chat offline
-    ctx.set_offline(True)
-    page.reload(wait_until="load")
-    page.wait_for_selector(".ProseMirror .katex", timeout=15000)
-    page.wait_for_timeout(400)
-    editor_offline = page.evaluate("""async () => {
-        await document.fonts.ready;
-        const mathml = document.querySelector('.katex-mathml');
-        const katexFonts = [...document.fonts].filter(f => f.family.includes('KaTeX') && f.status === 'loaded').map(f => f.family);
-        return {
-            hasFormula: Boolean(document.querySelector('.ProseMirror .katex')),
-            mathmlPosition: mathml ? getComputedStyle(mathml).position : null,
-            loadedKatexFonts: [...new Set(katexFonts)],
-            online: navigator.onLine,
-        };
-    }""")
-    # Also switch to a new chat while completely offline and render a formula there
-    page.keyboard.press("Control+k")
-    page.wait_for_selector(".sn-quick-switcher", timeout=10000)
-    page.locator('.sn-quick-switcher button[id$="action-template"]').click()
-    page.wait_for_selector(".sn-template-picker", timeout=10000)
-    page.locator('button[data-template="chat"]').click()
-    page.wait_for_selector(".sn-chat-shell", timeout=15000)
-    page.locator('.sn-chat-composer .ProseMirror').click()
-    page.keyboard.type("Offline chat $$a^2+b^2=c^2$$ ")
-    page.keyboard.press("Enter")
-    page.wait_for_selector(".sn-chat-bubble .katex", timeout=10000)
-    chat_offline = page.evaluate("""async () => {
-        await document.fonts.ready;
-        const mathml = document.querySelector('.sn-chat-bubble .katex-mathml');
-        const katexFonts = [...document.fonts].filter(f => f.family.includes('KaTeX') && f.status === 'loaded').map(f => f.family);
-        return {
-            hasFormula: Boolean(document.querySelector('.sn-chat-bubble .katex')),
-            mathmlPosition: mathml ? getComputedStyle(mathml).position : null,
-            loadedKatexFonts: [...new Set(katexFonts)],
-            online: navigator.onLine,
-        };
-    }""")
-    ctx.close()
-
-print("STAGE1_PY_RESULT:" + json.dumps({
-    "cacheSummary": cache_summary,
-    "editorOffline": editor_offline,
-    "chatOffline": chat_offline,
-}))
-`
-        deduplicatedSwOffline = await runPythonPlaywright(pyOffline, { port })
-      } finally {
-        await closeServer(dedupServer)
-      }
-      return {
-        chromiumVersion: raw.chromiumVersion,
-        warmups: 3,
-        measuredRuns: 7,
-        shellReadyMs: summarizeSeries(raw.openShellMs),
-        domContentLoadedMs: summarizeSeries(raw.dclMs),
-        loadMs: summarizeSeries(raw.loadMs),
-        firstRunNetwork: raw.firstRunNetwork,
-        n3Report: { ...raw.n3Report, deduplicatedSwOffline },
-      }
-    }
 
     return {
       chromiumVersion: raw.chromiumVersion,

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import brandEmblemUrl from '../../src-tauri/icons/128x128@2x.png'
 import { useNoteLocation } from '@/viewmodel/note-location-view-model'
 import { AppProviders } from '@/app/providers'
-import type { EditorShellApi } from '@/ui/editor'
+import type { EditorSaveFailure, EditorShellApi } from '@/ui/editor'
 import { EmptyWorkspaceState } from '@/ui/components/notes/EmptyWorkspaceState'
 import { FolderTree } from '@/ui/components/notes/FolderTree'
 import { LockedNoteNotice } from '@/ui/components/notes/LockedNoteNotice'
@@ -67,7 +67,7 @@ function LocalizedWorkspace() {
   )
 }
 
-function AppWorkspace() {
+export function AppWorkspace() {
   const { t } = useTranslation()
   const layout = useWorkspaceLayout()
   const { close: closeOverlay, open: openOverlay, toggle: toggleOverlay } = useOverlayActions()
@@ -75,7 +75,14 @@ function AppWorkspace() {
   const [isHomeView, setIsHomeView] = useState(false)
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [pendingCreatedNoteId, setPendingCreatedNoteId] = useState<NoteId | null>(null)
+  const [pendingTransition, setPendingTransition] = useState<{
+    action: () => void
+    isRetrying: boolean
+  } | null>(null)
+  const [saveFailureNotice, setSaveFailureNotice] = useState<string | null>(null)
   const creatingNoteRef = useRef(false)
+  const flushingTransitionRef = useRef(false)
+  const pendingTransitionRef = useRef<(() => void) | null>(null)
   const editorApiRef = useRef<EditorShellApi | null>(null)
   // The panel is what actually scrolls, and the editor's block handle has to
   // follow that scroll. Handing it over is the app's job: the editor used to
@@ -141,64 +148,165 @@ function AppWorkspace() {
     }
   }, [activeNoteViewModel.note?.id, pendingCreatedNoteId])
 
-  const handleCreateNote = useCallback((input: CreateNoteInput = {}) => {
-    if (creatingNoteRef.current) return
+  const runWithSavedEditor = useCallback((action: () => void) => {
+    const editorApi = editorApiRef.current
 
-    creatingNoteRef.current = true
-    setIsCreatingNote(true)
-    setLibraryMode('notes')
-    layout.collapseInspector()
-    setMobileTab('editor')
-    closeOverlay()
+    if (!editorApi || !editorApi.hasPendingChanges()) {
+      action()
+      return
+    }
 
-    void notesViewModel.createNote({
-        ...input,
-        parentFolderId: foldersViewModel.activeFolderId ?? null,
+    if (flushingTransitionRef.current) {
+      return
+    }
+
+    flushingTransitionRef.current = true
+    void editorApi
+      .flushPendingChanges()
+      .then((saved) => {
+        if (saved) {
+          setSaveFailureNotice(null)
+          action()
+        } else {
+          pendingTransitionRef.current = action
+          setPendingTransition({ action, isRetrying: false })
+        }
       })
-      .then((noteId) => {
-        setPendingCreatedNoteId(noteId)
-      })
-      .catch(() => undefined)
       .finally(() => {
-        creatingNoteRef.current = false
-        setIsCreatingNote(false)
+        flushingTransitionRef.current = false
       })
-  }, [closeOverlay, foldersViewModel.activeFolderId, layout, notesViewModel, setMobileTab])
+  }, [])
+
+  const handleStayAfterSaveFailure = useCallback(() => {
+    pendingTransitionRef.current = null
+    setPendingTransition(null)
+  }, [])
+
+  const handleRetryAfterSaveFailure = useCallback(() => {
+    setPendingTransition((current) =>
+      current && !current.isRetrying ? { ...current, isRetrying: true } : current,
+    )
+
+    const editorApi = editorApiRef.current
+
+    if (!editorApi) {
+      pendingTransitionRef.current = null
+      setPendingTransition(null)
+      return
+    }
+
+    void editorApi.flushPendingChanges().then((saved) => {
+      if (saved) {
+        const nextAction = pendingTransitionRef.current
+        pendingTransitionRef.current = null
+        setSaveFailureNotice(null)
+        setPendingTransition(null)
+        nextAction?.()
+      } else {
+        setPendingTransition((current) =>
+          current ? { ...current, isRetrying: false } : null,
+        )
+      }
+    })
+  }, [])
+
+  const handleDiscardAfterSaveFailure = useCallback(() => {
+    const nextAction = pendingTransitionRef.current
+    pendingTransitionRef.current = null
+    editorApiRef.current?.discardPendingChanges()
+    setSaveFailureNotice(null)
+    setPendingTransition(null)
+    nextAction?.()
+  }, [])
+
+  const handleEditorSaveError = useCallback(
+    (failure: EditorSaveFailure) => {
+      if (failure.closed) {
+        setSaveFailureNotice(t('editor.unmountSaveFailed'))
+      }
+    },
+    [t],
+  )
+
+  const handleCreateNote = useCallback(
+    (input: CreateNoteInput = {}) => {
+      runWithSavedEditor(() => {
+        if (creatingNoteRef.current) return
+
+        creatingNoteRef.current = true
+        setIsCreatingNote(true)
+        setLibraryMode('notes')
+        layout.collapseInspector()
+        setMobileTab('editor')
+        closeOverlay()
+
+        void notesViewModel
+          .createNote({
+            ...input,
+            parentFolderId: foldersViewModel.activeFolderId ?? null,
+          })
+          .then((noteId) => {
+            setPendingCreatedNoteId(noteId)
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            creatingNoteRef.current = false
+            setIsCreatingNote(false)
+          })
+      })
+    },
+    [closeOverlay, foldersViewModel.activeFolderId, layout, notesViewModel, runWithSavedEditor, setMobileTab],
+  )
 
   const handleSelectNote = useCallback(
     (noteId: NoteId) => {
-      setLibraryMode('notes')
-      setIsHomeView(false)
-      setMobileTab('editor')
-      notesViewModel.selectNote(noteId)
+      const openTarget = () => {
+        setLibraryMode('notes')
+        setIsHomeView(false)
+        setMobileTab('editor')
+        notesViewModel.selectNote(noteId)
+      }
+
+      if (noteId === selectedNoteId && !isHomeView && libraryMode === 'notes') {
+        openTarget()
+        return
+      }
+
+      runWithSavedEditor(openTarget)
     },
-    [notesViewModel, setMobileTab],
+    [isHomeView, libraryMode, notesViewModel, runWithSavedEditor, selectedNoteId, setMobileTab],
   )
 
   const handleOpenHome = useCallback(() => {
-    setLibraryMode('notes')
-    setIsHomeView(true)
-    setMobileTab('editor')
-    foldersViewModel.selectFolder(undefined)
-    notesViewModel.selectNote(null)
-  }, [foldersViewModel, notesViewModel, setMobileTab])
+    runWithSavedEditor(() => {
+      setLibraryMode('notes')
+      setIsHomeView(true)
+      setMobileTab('editor')
+      foldersViewModel.selectFolder(undefined)
+      notesViewModel.selectNote(null)
+    })
+  }, [foldersViewModel, notesViewModel, runWithSavedEditor, setMobileTab])
 
   const handleOpenTrash = useCallback(() => {
-    setLibraryMode('trash')
-    setIsHomeView(false)
-    setMobileTab('notes')
-    notesViewModel.selectNote(null)
-  }, [notesViewModel, setMobileTab])
+    runWithSavedEditor(() => {
+      setLibraryMode('trash')
+      setIsHomeView(false)
+      setMobileTab('notes')
+      notesViewModel.selectNote(null)
+    })
+  }, [notesViewModel, runWithSavedEditor, setMobileTab])
 
   const handleSelectFolder = useCallback(
     (folderId: typeof foldersViewModel.activeFolderId) => {
-      setLibraryMode('notes')
-      setIsHomeView(false)
-      setMobileTab('notes')
-      foldersViewModel.selectFolder(folderId)
-      notesViewModel.selectNote(null)
+      runWithSavedEditor(() => {
+        setLibraryMode('notes')
+        setIsHomeView(false)
+        setMobileTab('notes')
+        foldersViewModel.selectFolder(folderId)
+        notesViewModel.selectNote(null)
+      })
     },
-    [foldersViewModel, notesViewModel, setMobileTab],
+    [foldersViewModel, notesViewModel, runWithSavedEditor, setMobileTab],
   )
 
   const handleCreateFolder = useCallback(
@@ -210,11 +318,13 @@ function AppWorkspace() {
 
   const handleOpenLockedNote = useCallback(
     (noteId: NoteId) => {
-      setIsHomeView(false)
-      setMobileTab('editor')
-      notesViewModel.openLockModal(noteId)
+      runWithSavedEditor(() => {
+        setIsHomeView(false)
+        setMobileTab('editor')
+        notesViewModel.openLockModal(noteId)
+      })
     },
-    [notesViewModel, setMobileTab],
+    [notesViewModel, runWithSavedEditor, setMobileTab],
   )
 
   const handleCreateFromTemplate = useCallback(
@@ -325,8 +435,11 @@ function AppWorkspace() {
               disabled={!notesViewModel.activeNoteId}
               legacyIcon="lock"
               onClick={() => {
-                if (notesViewModel.activeNoteId) {
-                  notesViewModel.openLockModal(notesViewModel.activeNoteId)
+                const targetNoteId = notesViewModel.activeNoteId
+                if (targetNoteId) {
+                  runWithSavedEditor(() => {
+                    notesViewModel.openLockModal(targetNoteId)
+                  })
                 }
               }}
               size="large"
@@ -426,9 +539,19 @@ function AppWorkspace() {
                   onCollapse={isNarrow ? undefined : layout.collapseLibrary}
                   onCreateNote={handleCreateNote}
                   onDeleteNote={(noteId) => {
-                    void noteLocation.trash(noteId).then((success) => {
-                      if (success && notesViewModel.activeNoteId === noteId) notesViewModel.selectNote(null)
-                    })
+                    const trashNote = () => {
+                      void noteLocation.trash(noteId).then((success) => {
+                        if (success && notesViewModel.activeNoteId === noteId) {
+                          notesViewModel.selectNote(null)
+                        }
+                      })
+                    }
+
+                    if (noteId === selectedNoteId) {
+                      runWithSavedEditor(trashNote)
+                    } else {
+                      trashNote()
+                    }
                   }}
                   onDragNoteStart={(noteId, event) => {
                     event.dataTransfer.effectAllowed = 'move'
@@ -518,6 +641,7 @@ function AppWorkspace() {
                 onChangeDocument={activeNoteViewModel.updateDocument}
                 onChangeTitle={activeNoteViewModel.updateTitle}
                 onImportImage={noteImagesViewModel.importImage}
+                onSaveError={handleEditorSaveError}
               />
             )}
             </Suspense>
@@ -545,7 +669,11 @@ function AppWorkspace() {
                 onChangeProperties={activeNoteViewModel.updateProperties}
                 onRevealImage={handleRevealImage}
                 onCollapse={isNarrow ? undefined : layout.collapseInspector}
-                onOpenHistory={activeNote ? () => openOverlay({ kind: 'history' }) : undefined}
+                onOpenHistory={
+                  activeNote
+                    ? () => runWithSavedEditor(() => openOverlay({ kind: 'history' }))
+                    : undefined
+                }
                 onOpenSettings={
                   isNarrow ? () => openOverlay({ kind: 'settings' }) : undefined
                 }
@@ -598,6 +726,20 @@ function AppWorkspace() {
         </div>
       ) : null}
 
+      {saveFailureNotice ? (
+        <div className="sn-operation-receipt">
+          <span role="alert">{saveFailureNotice}</span>
+          <button
+            aria-label={t('action.close')}
+            className="sn-tool sn-operation-receipt__close"
+            onClick={() => setSaveFailureNotice(null)}
+            type="button"
+          >
+            <UiIcon className="sn-icon sn-icon--16" name="close" />
+          </button>
+        </div>
+      ) : null}
+
       <WorkspaceDialogs
         activeNote={activeNote}
         allNotes={allNotesViewModel.notes}
@@ -608,6 +750,16 @@ function AppWorkspace() {
         onOpenNote={handleSelectNote}
         onOpenTrash={handleOpenTrash}
         onMoveNote={noteLocation.move}
+        unsavedPrompt={
+          pendingTransition
+            ? {
+                isRetrying: pendingTransition.isRetrying,
+                onDiscard: handleDiscardAfterSaveFailure,
+                onRetry: handleRetryAfterSaveFailure,
+                onStay: handleStayAfterSaveFailure,
+              }
+            : null
+        }
       />
     </main>
   )

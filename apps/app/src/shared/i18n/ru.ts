@@ -202,6 +202,14 @@ export const ru: Dictionary = {
   'editor.latexExpression': 'Выражение LaTeX',
   'editor.dismissMessage': 'Скрыть сообщение',
   'editor.createNote': 'Создать заметку',
+  'editor.saveFailedNotice': 'Не удалось сохранить последние изменения. Не закрывайте заметку или повторите сохранение.',
+  'editor.retrySave': 'Повторить сохранение',
+  'editor.unmountSaveFailed': 'Не удалось сохранить последние изменения в предыдущей заметке.',
+  'editor.unsavedDialogTitle': 'Несохранённые изменения',
+  'editor.unsavedDialogHeading': 'Не удалось сохранить последнюю правку',
+  'editor.unsavedDialogDescription': 'Сохранение перед переходом не удалось. Повторите попытку, останьтесь в заметке, чтобы сохранить черновик, или уйдите без сохранения.',
+  'editor.stayOnNote': 'Остаться',
+  'editor.leaveWithoutSaving': 'Уйти без сохранения',
 
   // Page status -------------------------------------------------------------
   'status.none': 'Без статуса',

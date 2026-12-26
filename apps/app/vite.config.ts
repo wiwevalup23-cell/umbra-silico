@@ -35,6 +35,21 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         globPatterns: ['**/*.{css,html,ico,js,png,svg,webmanifest,webp,woff,woff2}'],
+        // Public assets listed in `includeAssets` are already added with file
+        // revisions; ignoring them here avoids duplicate precache entries and
+        // `null` vs MD5 revision conflicts under `assets/`.
+        globIgnores: [
+          '**/node_modules/**/*',
+          'sw.js',
+          'workbox-*.js',
+          'favicon.svg',
+          'manifest.webmanifest',
+          'assets/fons/*',
+          'assets/mac-hello-1984.svg',
+          'assets/player-bg.webp',
+          'fonts/*',
+          'icons/*',
+        ],
         navigateFallback: `${base}index.html`,
         navigateFallbackDenylist: [/^\/api\//, /^\/supabase\//],
         runtimeCaching: [
