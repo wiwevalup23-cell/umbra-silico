@@ -5,9 +5,26 @@ import type {
   LocalNote,
   NoteId,
   NoteListItem,
+  NoteVersion,
+  DocumentNode,
   SyncOperation,
   FolderId,
 } from '@/shared/contracts'
+
+export type FolderDeletion = {
+  folder: LocalFolder
+  deletedAt: string
+  children: LocalFolder[]
+  moves: { note: LocalNote; op: SyncOperation }[]
+}
+
+export type BackupBatch = {
+  cryptoProfile: LocalCryptoProfile | null
+  folders: LocalFolder[]
+  notes: LocalNote[]
+}
+
+export type LibraryIds = { notes: string[]; folders: string[] }
 
 export type NoteOpSummary = {
   opId: string
@@ -22,6 +39,16 @@ export type NoteAcknowledgement = { noteId: NoteId; remoteRevision: number }
  * and never learns that a local store exists.
  */
 export interface LocalNotesStore extends AutomationEventStore {
+  /** Children and moved notes are post-images. Reject stale membership or revisions. */
+  deleteFolderBatch(batch: FolderDeletion): Promise<void>
+  listFolderNotes(id: FolderId): Promise<LocalNote[]>
+  listLibraryIds(): Promise<LibraryIds>
+  insertBackupBatch(batch: BackupBatch): Promise<void>
+  listVersions(id: NoteId): Promise<NoteVersion[]>
+  getNoteOp(id: NoteId, opId: string): Promise<SyncOperation | null>
+  /** Convert one chat and its retained history atomically in either direction. */
+  migrateChatStorage(id: NoteId, mode: 'paged' | 'inline'): Promise<void>
+  readChatPage(id: NoteId, index: number): Promise<DocumentNode | null>
   /** Whole notes including deleted ones; used for backups, not for lists. */
   listAllNotes(): Promise<LocalNote[]>
   listNotes(): Promise<NoteListItem[]>

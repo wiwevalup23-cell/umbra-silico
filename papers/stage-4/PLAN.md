@@ -29,6 +29,8 @@ apps/app/src/shared/contracts/chat.ts
 apps/app/src/chat/chat-log.ts
 apps/app/src/viewmodel/chat-view-model.ts
 apps/app/src/ui/components/chat/*.tsx
+apps/app/src/test/local-notes-store.contract.test.ts
+apps/app/scripts/stage2-browser.py
 apps/app/src/test/stage[45678]-*.ts
 apps/app/src/test/stage[45678]-*.tsx
 apps/app/scripts/stage[45678]-*.mjs
