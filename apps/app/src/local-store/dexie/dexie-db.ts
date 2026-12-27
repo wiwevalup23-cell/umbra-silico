@@ -1,4 +1,10 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import {
+  upgradeProjections,
+  type ListProjection,
+  type SearchProjection,
+  type HistoryProjection,
+} from '@/local-store/dexie/dexie-projections'
 import type {
   StoredAutomationEventRow,
   StoredCryptoProfileRow,
@@ -11,6 +17,9 @@ import type {
 } from '@/local-store/contracts'
 
 export type SiliconDexieDatabase = Dexie & {
+  noteList: EntityTable<ListProjection, 'id'>
+  noteSearch: EntityTable<SearchProjection, 'id'>
+  opHistory: EntityTable<HistoryProjection, 'opId'>
   notes: EntityTable<StoredNoteRow, 'id'>
   folders: EntityTable<StoredFolderRow, 'id'>
   noteOps: EntityTable<StoredSyncOperationRow, 'opId'>
@@ -55,6 +64,12 @@ export function createDexieDatabase(name = 'silicon-nostalgia'): SiliconDexieDat
     images: 'id, noteId, deletedAt, createdAt',
     imageBlobs: '[imageId+tier], imageId',
   })
+
+  db.version(4).stores({
+    noteList: 'id, parentFolderId',
+    noteSearch: 'id',
+    opHistory: 'opId, noteId',
+  }).upgrade(upgradeProjections)
 
   return db
 }
