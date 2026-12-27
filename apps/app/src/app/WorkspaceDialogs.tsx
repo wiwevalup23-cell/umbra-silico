@@ -70,6 +70,7 @@ export type WorkspaceDialogsProps = {
   onOpenNote: (noteId: NoteId) => void
   onMoveNote: (noteId: NoteId, folderId: FolderId | null) => Promise<boolean>
   onOpenTrash: () => void
+  onRestoreVersion: (noteId: NoteId, restore: () => Promise<void>) => void
   unsavedPrompt?: UnsavedDraftPrompt | null
 }
 
@@ -90,6 +91,7 @@ export function WorkspaceDialogs({
   onOpenLockedNote,
   onOpenNote,
   onOpenTrash,
+  onRestoreVersion,
   onMoveNote,
   unsavedPrompt = null,
 }: WorkspaceDialogsProps) {
@@ -294,7 +296,7 @@ export function WorkspaceDialogs({
           noteTitle={activeNote.isLocked ? t('note.locked') : activeNote.title}
           onClose={close}
           onRestore={(opId) => {
-            void noteHistoryViewModel.restore(opId)
+            onRestoreVersion(activeNote.id, () => noteHistoryViewModel.restore(opId))
           }}
           versions={noteHistoryViewModel.versions}
         />

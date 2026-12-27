@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+import type { NoteWriteSession } from '@/repository/contracts'
 import {
   collectImageIdsFromDocument,
   type NoteDetail,
@@ -17,6 +19,11 @@ import { useSyncEngine } from '@/viewmodel/sync-engine-hooks'
 export type ActiveNoteViewModel = {
   activeNoteId: NoteId | null
   note: NoteDetail | null
+  openEditorSession(noteId: NoteId): {
+    saveDocument(document: NoteDocument): Promise<number>
+    saveTitle(title: string): Promise<number>
+    close(): void
+  }
   setActiveNote(noteId: NoteId | null): void
   /** Each write answers with the `localRevision` it produced; see `NoteRepository.updateNote`. */
   updateDocument(noteId: NoteId, document: NoteDocument): Promise<number>
@@ -39,12 +46,11 @@ export function useActiveNoteViewModel(): ActiveNoteViewModel {
   )
   const note = useLiveQuery(liveQuery)
 
-  return {
-    activeNoteId,
-    note,
-    setActiveNote,
-    async updateDocument(noteId, document) {
-      const localRevision = await repository.updateNote(noteId, { document })
+  const updateDocument = useCallback(
+    async (noteId: NoteId, document: NoteDocument, session?: NoteWriteSession) => {
+      const localRevision = await (session
+        ? session.update({ document })
+        : repository.updateNote(noteId, { document }))
 
       // Image GC rides the explicit save: unreferenced images get tombstoned,
       // referenced-but-tombstoned ones restored (undo). A GC failure must
@@ -66,14 +72,36 @@ export function useActiveNoteViewModel(): ActiveNoteViewModel {
       // may have touched — it is the note the editor is comparing against.
       return localRevision
     },
-    async updateProperties(noteId, properties) {
-      const localRevision = await repository.updateNote(noteId, { properties })
+    [imageRepository, repository, syncEngine],
+  )
+  const updateTitle = useCallback(
+    async (noteId: NoteId, title: string, session?: NoteWriteSession) => {
+      const localRevision = await (session
+        ? session.update({ title })
+        : repository.updateNote(noteId, { title }))
       syncEngine?.requestSync('outbox-change')
-
       return localRevision
     },
-    async updateTitle(noteId, title) {
-      const localRevision = await repository.updateNote(noteId, { title })
+    [repository, syncEngine],
+  )
+  const openEditorSession = useCallback((noteId: NoteId) => {
+    const session = repository.openWriteSession(noteId)
+    return {
+      saveDocument: (document: NoteDocument) => updateDocument(noteId, document, session),
+      saveTitle: (title: string) => updateTitle(noteId, title, session),
+      close: session.close,
+    }
+  }, [repository, updateDocument, updateTitle])
+
+  return {
+    activeNoteId,
+    note,
+    setActiveNote,
+    openEditorSession,
+    updateDocument,
+    updateTitle,
+    async updateProperties(noteId, properties) {
+      const localRevision = await repository.updateNote(noteId, { properties })
       syncEngine?.requestSync('outbox-change')
 
       return localRevision

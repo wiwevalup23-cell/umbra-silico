@@ -6,6 +6,7 @@ import {
   NoteEditor,
   type EditorSaveFailure,
   type EditorShellApi,
+  type NoteEditorProps,
   type ImportImageHandler,
 } from './NoteEditor'
 import { useTranslation } from '@/ui/i18n/use-translation'
@@ -15,6 +16,7 @@ export type EditorShellProps = {
   /** Both answer with the produced `localRevision`; see `NoteEditorProps`. */
   onChangeDocument: (noteId: NoteId, document: NoteDocument) => Promise<number>
   onChangeTitle: (noteId: NoteId, title: string) => Promise<number>
+  openSession?: NoteEditorProps['openSession']
   editorApiRef?: { current: EditorShellApi | null }
   imageResolver?: ImageSourceResolver | null
   onImportImage?: ImportImageHandler | null
@@ -42,6 +44,7 @@ export function EditorShell({
   onChangeDocument,
   onChangeTitle,
   editorApiRef,
+  openSession,
   imageResolver = null,
   onImportImage = null,
   onSaveError = null,
@@ -56,6 +59,7 @@ export function EditorShell({
         imageResolver={imageResolver}
         key={note.id}
         note={note}
+        openSession={openSession}
         onChangeDocument={onChangeDocument}
         onChangeTitle={onChangeTitle}
         onImportImage={onImportImage}

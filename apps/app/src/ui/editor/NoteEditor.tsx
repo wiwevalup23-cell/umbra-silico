@@ -3,6 +3,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -69,7 +70,14 @@ export type EditorShellApi = {
   revealImage(imageId: string): void
 }
 
+type EditorSession = {
+  saveDocument(document: NoteDocument): Promise<number>
+  saveTitle(title: string): Promise<number>
+  close(): void
+}
+
 export type NoteEditorProps = {
+  openSession?: (noteId: NoteId) => EditorSession
   note: PlaintextLocalNote
   /**
    * Both writes answer with the `localRevision` they produced, which is how
@@ -87,11 +95,13 @@ export type NoteEditorProps = {
 }
 
 type DocumentAutosavePayload = {
+  session?: EditorSession
   doc: ProseMirrorNode
   noteId: NoteId
 }
 
 type TitleAutosavePayload = {
+  session?: EditorSession
   noteId: NoteId
   title: string
 }
@@ -115,6 +125,7 @@ const backgroundAutosaveIntervalMs = 800
 export function NoteEditor({
   note,
   onChangeDocument,
+  openSession,
   onChangeTitle,
   editorApiRef,
   imageResolver = null,
@@ -131,6 +142,9 @@ export function NoteEditor({
   const [mathDraft, setMathDraft] = useState<MathEditorDraft | null>(null)
   const didFocusEmptyNoteRef = useRef(false)
   const mountedRef = useRef(true)
+  // Capture ownership at input time. A delayed flush must never borrow a
+  // replacement editor's permission to write, even for the same note ID.
+  const sessionRef = useRef<EditorSession | undefined>(undefined)
   const noteIdRef = useRef(note.id)
   noteIdRef.current = note.id
   const previousNoteIdRef = useRef(note.id)
@@ -165,10 +179,10 @@ export function NoteEditor({
         }
       },
       async save(payload) {
-        const revision = await onChangeDocumentRef.current(
-          payload.noteId,
-          createDocumentFromEditorDoc(payload.doc),
-        )
+        const document = createDocumentFromEditorDoc(payload.doc)
+        const revision = await (payload.session
+          ? payload.session.saveDocument(document)
+          : onChangeDocumentRef.current(payload.noteId, document))
         // Image reconciliation may finish after a later title write, and a
         // previous note's final flush must never move the next note's cursor.
         if (noteIdRef.current === payload.noteId) {
@@ -200,10 +214,10 @@ export function NoteEditor({
         // The title shares the note's revision counter with the document, so
         // its writes have to be recorded here too or the next document
         // delivery would look like somebody else's.
-        const revision = await onChangeTitleRef.current(
-          payload.noteId,
-          normalizeTitle(payload.title),
-        )
+        const title = normalizeTitle(payload.title)
+        const revision = await (payload.session
+          ? payload.session.saveTitle(title)
+          : onChangeTitleRef.current(payload.noteId, title))
         if (noteIdRef.current === payload.noteId) {
           lastWrittenRevisionRef.current = Math.max(
             lastWrittenRevisionRef.current,
@@ -286,6 +300,7 @@ export function NoteEditor({
     onUpdate({ editor }) {
       documentAutosaveRef.current.schedule({
         doc: editor.state.doc,
+        session: sessionRef.current,
         noteId: noteIdRef.current,
       })
     },
@@ -638,17 +653,22 @@ export function NoteEditor({
     lastWrittenRevisionRef.current = note.localRevision
   }, [documentAutosave, editor, isEditorFocused, note.document, note.localRevision])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const session = openSession?.(note.id)
+    sessionRef.current = session
     mountedRef.current = true
     titleAutosave.activate()
     documentAutosave.activate()
 
     return () => {
       mountedRef.current = false
-      void titleAutosave.close()
-      void documentAutosave.close()
+      // An ordinary unmount still owes the final draft. Locking or opening
+      // another editor revokes this writer independently of that final save.
+      void Promise.all([titleAutosave.close(), documentAutosave.close()]).finally(() => {
+        session?.close()
+      })
     }
-  }, [documentAutosave, titleAutosave])
+  }, [documentAutosave, note.id, openSession, titleAutosave])
 
   useEffect(() => {
     function flushPendingChanges() {
@@ -720,6 +740,7 @@ export function NoteEditor({
                   const title = event.target.value.replace(/[\r\n]+/g, ' ')
                   setTitleDraft(title)
                   titleAutosave.schedule({
+                    session: sessionRef.current,
                     noteId: note.id,
                     title,
                   })

@@ -75,6 +75,7 @@ export function AppWorkspace() {
   const [isHomeView, setIsHomeView] = useState(false)
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [pendingCreatedNoteId, setPendingCreatedNoteId] = useState<NoteId | null>(null)
+  const [restoringNoteId, setRestoringNoteId] = useState<NoteId | null>(null)
   const [pendingTransition, setPendingTransition] = useState<{
     action: () => void
     isRetrying: boolean
@@ -600,6 +601,8 @@ export function AppWorkspace() {
                 pendingOperations={visiblePendingOperations}
                 syncStatus={syncViewModel.status}
               />
+            ) : restoringNoteId === activeNote.id ? (
+              <div className="sn-editor-loading" aria-hidden="true" />
             ) : activeNote.isLocked ? (
               <LockedNoteNotice
                 hasRemote={syncViewModel.hasRemote}
@@ -638,6 +641,7 @@ export function AppWorkspace() {
                 imageResolver={noteImagesViewModel.resolver}
                 scrollContainerRef={editorPanelRef}
                 note={activeNote}
+                openSession={activeNoteViewModel.openEditorSession}
                 onChangeDocument={activeNoteViewModel.updateDocument}
                 onChangeTitle={activeNoteViewModel.updateTitle}
                 onImportImage={noteImagesViewModel.importImage}
@@ -749,6 +753,16 @@ export function AppWorkspace() {
         onOpenLockedNote={handleOpenLockedNote}
         onOpenNote={handleSelectNote}
         onOpenTrash={handleOpenTrash}
+        onRestoreVersion={(noteId, restore) => {
+          runWithSavedEditor(() => {
+            // Restore revokes the writer without changing the note ID. Keep
+            // the old editor unavailable until the live query has refreshed.
+            setRestoringNoteId(noteId)
+            void restore().finally(() => {
+              setRestoringNoteId((current) => current === noteId ? null : current)
+            })
+          })
+        }}
         onMoveNote={noteLocation.move}
         unsavedPrompt={
           pendingTransition

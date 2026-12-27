@@ -155,6 +155,117 @@ function stubMatchMedia() {
   })
 }
 
+function pauseWrite() {
+  let resume!: () => void
+  const paused = new Promise<void>((resolve) => { resume = resolve })
+  cleanupTasks.push(resume)
+  return { paused, resume }
+}
+
+async function openWorkspace(locale: 'en' | 'ru' = 'en') {
+  stubMatchMedia()
+  // ProseMirror reads range geometry on focus, which jsdom doesn't implement.
+  for (const key of ['getClientRects', 'getBoundingClientRect'] as const) {
+    if (key in Range.prototype) continue
+    Object.defineProperty(Range.prototype, key, {
+      configurable: true, value: () => key === 'getClientRects' ? [] : new DOMRect(),
+    })
+    cleanupTasks.push(() => { Reflect.deleteProperty(Range.prototype, key) })
+  }
+  const { repository, store } = createHarness()
+  const a = await repository.createNote({ title: 'Alpha note', document: makeDoc('Original') })
+  const b = await repository.createNote({ title: 'Beta note' })
+  useAppUiStore.getState().setActiveNote(a)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  cleanupTasks.push(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+  })
+  act(() => {
+    root.render(
+      <StrictMode>
+        <RepositoryProvider repository={repository}>
+          <TranslationProvider locale={locale}><AppWorkspace /></TranslationProvider>
+        </RepositoryProvider>
+      </StrictMode>,
+    )
+  })
+  const title = () => container.querySelector<HTMLTextAreaElement>('#sn-editor-title')!
+  const body = () => container.querySelector<HTMLElement & { editor: Editor }>('.sn-tiptap-prosemirror')!
+  const beta = () => [...container.querySelectorAll<HTMLButtonElement>('.sn-note-card')]
+    .find((button) => button.textContent?.includes('Beta note'))!
+  const dialog = () => container.querySelector('#sn-unsaved-dialog-heading')
+  const retry = () => container.querySelectorAll<HTMLButtonElement>('.sn-confirm-dialog__actions button')[1]!
+  await waitUntil(() => Boolean(body()?.editor && title()?.value === 'Alpha note' && beta()), 150)
+  return { repository, store, a, b, body, title, beta, dialog, retry, container }
+}
+
+describe('workspace writes under StrictMode', () => {
+  it('rejects an old body queued during a successful save across lock and unlock', async () => {
+    const { repository, store, a, body } = await openWorkspace()
+    const { paused, resume } = pauseWrite()
+    const update = repository.updateNote.bind(repository)
+    let committed = false
+    let followUpFinished = false
+    let currentSaved = false
+    vi.spyOn(repository, 'updateNote').mockImplementation(async (...args) => {
+      const text = JSON.stringify(args[1].document)
+      try {
+        const revision = await update(...args)
+        if (revision === 2) {
+          committed = true
+          await paused
+        }
+        if (revision === 4) currentSaved = true
+        return revision
+      } finally {
+        if (text?.includes('Old queued edit')) followUpFinished = true
+      }
+    })
+    act(() => {
+      body().editor.commands.setContent('<p>First edit</p>')
+      body().dispatchEvent(new FocusEvent('blur'))
+    })
+    await waitUntil(() => committed)
+    act(() => { body().editor.commands.setContent('<p>Old queued edit</p>') })
+    const credentials = { masterPassword: 'fixture passphrase' }
+    await act(async () => repository.lockNote(a, credentials))
+    await waitUntil(() => !body())
+    await act(async () => repository.unlockNoteForSession(a, credentials))
+    await waitUntil(() => Boolean(body()?.editor))
+    act(() => {
+      body().editor.commands.setContent('<p>New session</p>')
+      body().dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    })
+    await waitUntil(() => currentSaved)
+    resume()
+    await waitUntil(() => followUpFinished)
+    expect(await store.getNote(a)).toMatchObject({ isLocked: true, localRevision: 4 })
+    expect((await waitForVisibleNote(repository, a)).preview).toBe('New session')
+    expect(body().editor.getText()).toBe('New session')
+    expect(JSON.stringify(await repository.readBackupData())).not.toContain('Old queued edit')
+  }, 15_000)
+
+  it('accepts new edits after restoring a version without changing note ID', async () => {
+    const { repository, a, title, container, beta } = await openWorkspace()
+    await act(async () => { await repository.updateNote(a, { title: 'Replaced note' }) })
+    await waitUntil(() => title()?.value === 'Replaced note')
+    act(() => { container.querySelectorAll<HTMLButtonElement>('.sn-inspector-tab')[2]!.click() })
+    act(() => { container.querySelector<HTMLButtonElement>('.sn-inspector-history')!.click() })
+    const restore = () => container.querySelector<HTMLButtonElement>('.sn-history-item__restore:enabled')
+    await waitUntil(() => Boolean(restore()))
+    act(() => restore()!.click())
+    await waitUntil(() => title()?.value === 'Alpha note' && Boolean(restore()))
+    act(() => { container.querySelector<HTMLButtonElement>('.sn-history-dialog__actions button')!.click() })
+    setTextareaValue(title(), 'Edited after restore')
+    act(() => beta().click())
+    await waitUntil(() => title()?.value === 'Beta note' || !!container.querySelector('#sn-unsaved-dialog-heading'))
+    expect((await repository.getNote(a))?.title).toBe('Edited after restore')
+  })
+})
+
 describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safety', () => {
   it('stops retry timers after switching notes when the final flush fails and reports the failure', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
