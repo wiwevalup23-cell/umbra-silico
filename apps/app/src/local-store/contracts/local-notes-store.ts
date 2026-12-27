@@ -59,6 +59,12 @@ export interface LocalNotesStore extends AutomationEventStore {
    * them, and only while the user is actually searching.
    */
   searchNoteIds(term: string): Promise<NoteId[]>
+  /** Display only. A positive total marks a partial chat. Writes always use getNote. */
+  getWorkspaceNote(id: NoteId, limit: number): Promise<{
+    note: LocalNote
+    total: number
+    otherParticipant: string | null
+  } | null>
   getNote(id: NoteId): Promise<LocalNote | null>
   putNote(note: LocalNote): Promise<void>
   /** Commit the conflict marker and a new, non-overwriting peer copy together. */

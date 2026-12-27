@@ -103,7 +103,7 @@ export class ChatPageBatch {
   }
 }
 
-async function fetchPages(db: SqlDatabase, ids: string[]) {
+export async function fetchPages(db: SqlDatabase, ids: string[]) {
   const rows = await db.select<ChatPageRow>(
     `select id, note_id as noteId, data from chat_pages
      where id in (select value from json_each($1))`,

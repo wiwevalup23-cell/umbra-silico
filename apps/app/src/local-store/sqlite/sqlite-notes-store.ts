@@ -1,3 +1,4 @@
+import { chatTail } from '@/local-store/chat-pages'
 import type {
   BackupBatch,
   FolderDeletion,
@@ -35,6 +36,7 @@ import type {
 import { insertRows, moveChildren } from '@/local-store/sqlite/sqlite-batches'
 import {
   ChatPageBatch,
+  fetchPages,
   hydrateRows,
   installPageTriggers,
   migratePages,
@@ -370,16 +372,27 @@ export class SqliteNotesStore implements LocalNotesStore {
       .map((row) => row.id as NoteId)
   }
 
-  async getNote(id: NoteId) {
-    const rows = await this.db.select<StoredNoteRow>(
-      `select ${noteColumns}
-       from notes
-       where id = $1
-       limit 1`,
-      [id],
+  private async noteRow(id: NoteId) {
+    const [row] = await this.db.select<StoredNoteRow>(
+      `select ${noteColumns} from notes where id = $1 limit 1`, [id],
     )
+    return row
+  }
 
-    return rows[0] ? rowToNote((await hydrateRows(this.db, rows))[0]) : null
+  async getNote(id: NoteId) {
+    const row = await this.noteRow(id)
+    return row ? rowToNote((await hydrateRows(this.db, [row]))[0]) : null
+  }
+
+  async getWorkspaceNote(id: NoteId, limit: number) {
+    const row = await this.noteRow(id)
+    if (!row) return null
+    const tail = await chatTail(row, limit, (ids) => fetchPages(this.db, ids))
+    if (tail) {
+      return { note: rowToNote(tail.row), total: tail.total, otherParticipant: tail.otherParticipant }
+    }
+    const [complete] = await hydrateRows(this.db, [row])
+    return { note: rowToNote(complete), total: 0, otherParticipant: null }
   }
 
   async putNote(note: LocalNote) {

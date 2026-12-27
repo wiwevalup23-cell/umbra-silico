@@ -514,6 +514,7 @@ export const en = {
   'chat.interlocutor': 'Interlocutor',
   'chat.title': 'Chat title',
   'chat.lock': 'Lock this chat',
+  'chat.loadEarlierFailed': 'Could not load more messages. Try again.',
   'chat.tools': 'Chat tools',
   'chat.searchMessages': 'Search messages',
   'chat.jumpToDate': 'Jump to date',

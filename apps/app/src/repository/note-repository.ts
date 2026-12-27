@@ -12,6 +12,7 @@ import type {
   NoteBackupRestoreReport,
   NoteRepository,
   NoteWriteSession,
+  WorkspaceNote,
 } from '@/repository/contracts/note-repository'
 import {
   LiveQueryRegistry,
@@ -290,24 +291,41 @@ export class DefaultNoteRepository implements NoteRepository {
   }
 
   liveNote(noteId: NoteId) {
-    return this.registerLiveQuery(
-      new StoreBackedLiveQuery<LocalNote | null>({
-        initialSnapshot: null,
-        loadSnapshot: () => this.getVisibleNote(noteId),
-        onDispose: (disposed) => this.liveQueries.unregister(disposed),
-        onRetain: (retained) => this.liveQueries.register(retained),
-        // Serializing the note would mean serializing its whole document on
-        // every refresh. localRevision already advances on each write, and
-        // isLocked covers unlock sessions, which reuse the stored revision.
-        signature: (note) =>
-          note
-            ? `${note.id}|${note.localRevision}|${note.remoteRevision ?? ''}|${
-                note.updatedAt
-              }|${note.syncStatus}|${note.isLocked ? 1 : 0}|${note.parentFolderId ?? ''}`
-            : '',
-        tags: [`note:${noteId}`],
-      }),
-    )
+    return this.watchNote(noteId, false)
+  }
+
+  liveWorkspaceNote(noteId: NoteId) {
+    return this.watchNote(noteId, true)
+  }
+
+  private watchNote(noteId: NoteId, workspace: boolean) {
+    let limit = 100
+    const loadMore = async (requested: number) => {
+      if (requested <= limit && !query.getSnapshot()?.chatWindow) return
+      limit = Math.max(limit, requested)
+      await query.refresh()
+    }
+    const query: StoreBackedLiveQuery<WorkspaceNote | null> = new StoreBackedLiveQuery<WorkspaceNote | null>({
+      initialSnapshot: null,
+      loadSnapshot: async () => {
+        if (!workspace) return this.getVisibleNote(noteId)
+        const result = await this.localStore.getWorkspaceNote(noteId, limit)
+        if (!result) return null
+        const { note, total, otherParticipant } = result
+        if (note.isLocked) return this.getUnlockedSession(noteId)?.note ?? note
+        if (!total) return note
+        return { ...note, chatWindow: { total, otherParticipant, loadMore } }
+      },
+      onDispose: (disposed) => this.liveQueries.unregister(disposed),
+      onRetain: (retained) => this.liveQueries.register(retained),
+      // A window can expand without a revision change. No document serialization.
+      signature: (note) => note ? JSON.stringify([
+        note.id, note.localRevision, note.remoteRevision, note.updatedAt, note.syncStatus,
+        note.isLocked, note.parentFolderId, note.chatWindow ? limit : null,
+      ]) : '',
+      tags: [`note:${noteId}`],
+    })
+    return this.registerLiveQuery(query)
   }
 
   private registerLiveQuery<TValue>(

@@ -40,7 +40,7 @@ export function useActiveNoteViewModel(): ActiveNoteViewModel {
   const liveQuery = useOwnedLiveQuery(
     () =>
       activeNoteId
-        ? repository.liveNote(activeNoteId)
+        ? repository.liveWorkspaceNote?.(activeNoteId) ?? repository.liveNote(activeNoteId)
         : createStaticLiveQuery<NoteDetail | null>(null),
     [activeNoteId, repository],
     null,

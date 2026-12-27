@@ -21,9 +21,17 @@ export type ChatMessage = {
   content: ChatMessageContent
 }
 
+/** Present only on the read-only workspace view of an incompletely loaded chat. */
+export type ChatWindow = {
+  total: number
+  otherParticipant: string | null
+  loadMore: (limit: number) => Promise<void>
+}
+
 /** Projection over one immutable chat snapshot. Indexes refer to valid messages only. */
 export type ChatFeed = {
   readonly length: number
+  readonly window?: { loaded: number; loadMore: ChatWindow['loadMore'] }
   readonly otherParticipant: string | null
   readFrom(start: number): ChatMessage[]
 }

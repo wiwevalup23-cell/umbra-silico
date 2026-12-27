@@ -1,3 +1,4 @@
+import type { ChatWindow } from '@/shared/contracts/chat'
 import type { LiveQuery } from '@/repository/contracts/live-query'
 import type {
   ConflictRecord,
@@ -47,7 +48,11 @@ export type NoteWriteSession = {
   close(): void
 }
 
+export type WorkspaceNote = NoteDetail & { chatWindow?: ChatWindow }
+
 export interface NoteRepository {
+  /** Display-only chat window. Edits, attachments, history and sync use complete documents. */
+  liveWorkspaceNote?(noteId: NoteId): LiveQuery<WorkspaceNote | null>
   liveNoteList(query?: NoteListQuery): LiveQuery<NoteListItem[]>
   liveTrashList(): LiveQuery<NoteListItem[]>
   liveFolderTree(): LiveQuery<FolderTreeNode[]>

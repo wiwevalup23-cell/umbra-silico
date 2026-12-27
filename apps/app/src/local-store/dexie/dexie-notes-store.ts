@@ -3,9 +3,9 @@ import type {
   StoredSyncOperationRow,
 } from '@/local-store/contracts'
 import { noteVersionSchema } from '@/shared/contracts'
-import { packChatPair, packChatRow } from '@/local-store/chat-pages'
+import { chatTail, packChatPair, packChatRow } from '@/local-store/chat-pages'
 import {
-  clearPages, migratePages, readPage, readRows, updatePages,
+  clearPages, fetchPages, migratePages, readPage, readRows, updatePages,
 } from '@/local-store/dexie/dexie-chat-pages'
 import {
   historyProjection, listProjection, searchProjection, type ListProjection,
@@ -209,6 +209,20 @@ export class DexieNotesStore implements LocalNotesStore {
     return rows
       .filter((row) => row.fields.some((field) => field.includes(normalizedTerm)))
       .map((row) => row.id as NoteId)
+  }
+
+  async getWorkspaceNote(id: NoteId, limit: number) {
+    // Read the manifest and only its requested pages from the same snapshot.
+    return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
+      const row = await this.db.notes.get(id)
+      if (!row) return null
+      const tail = await chatTail(row, limit, (ids) => fetchPages(this.db, ids))
+      if (tail) {
+        return { note: rowToNote(tail.row), total: tail.total, otherParticipant: tail.otherParticipant }
+      }
+      const [full] = await readRows(this.db, [row])
+      return { note: rowToNote(full), total: 0, otherParticipant: null }
+    })
   }
 
   async getNote(id: NoteId) {

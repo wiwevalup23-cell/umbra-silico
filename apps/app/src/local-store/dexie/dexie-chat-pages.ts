@@ -9,13 +9,18 @@ type Row = StoredNoteRow | StoredSyncOperationRow
 type Packed = { row: Row; pages: ChatPageRow[] }
 export type PageReference = { owner: string; noteId: string; ids: string[] }
 
-export async function readRows<T extends Row>(db: SiliconDexieDatabase, rows: T[]) {
-  const keys = [...new Set(rows.flatMap(chatPageIds))]
-  if (!keys.length) return rows
+export async function fetchPages(db: SiliconDexieDatabase, ids: string[]) {
   const pages = new Map<string, ChatPageRow>()
-  for (const page of await db.chatPages.bulkGet(keys)) {
+  for (const page of await db.chatPages.bulkGet([...new Set(ids)])) {
     if (page) pages.set(page.id, page)
   }
+  return pages
+}
+
+export async function readRows<T extends Row>(db: SiliconDexieDatabase, rows: T[]) {
+  const keys = rows.flatMap(chatPageIds)
+  if (!keys.length) return rows
+  const pages = await fetchPages(db, keys)
   return rows.map((row) => hydrateChatRow(row, pages))
 }
 

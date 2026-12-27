@@ -1,7 +1,7 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createChatDocumentFromMessages } from '@/chat'
+import { createChatDocumentFromMessages, parseChatMessages } from '@/chat'
 import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import { DefaultNoteRepository } from '@/repository/note-repository'
 
@@ -116,4 +116,23 @@ it('keeps a pending snapshot independent of a different live document across pur
   expect(await store.listPendingOps(1)).toEqual([op])
   await store.deleteOps([op.opId])
   expect(await store.db.chatPages.count()).toBe(0)
+})
+
+it('opens the visible tail without reading a missing early page or changing the full snapshot', async () => {
+  const id = await repository.createNote({
+    document: chat(350),
+    properties: { kind: 'chat', status: 'none', markers: [], tags: [] },
+  })
+  const all = await store.getNote(id)
+  expect(await store.getWorkspaceNote(id, 350)).toEqual({ note: all, total: 0, otherParticipant: null })
+  const first = (await store.db.chatPages.toArray()).find((page) => page.data.includes('"img_0"'))!
+  await store.db.chatPages.delete(first.id)
+  const tail = await store.getWorkspaceNote(id, 50)
+  expect(tail?.total).toBe(350)
+  if (!tail?.note.document) throw new Error('Missing visible chat')
+  expect(parseChatMessages(tail.note.document).map((message) => message.id))
+    .toEqual(Array.from({ length: 50 }, (_, i) => 'm' + (300 + i)))
+  await expect(store.getNote(id)).rejects.toThrow(/chat page/i)
+  await store.db.chatPages.add(first)
+  expect(await store.getNote(id)).toEqual(all)
 })

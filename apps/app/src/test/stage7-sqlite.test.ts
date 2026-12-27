@@ -1,8 +1,8 @@
 // @vitest-environment node
 /// <reference types="node" />
 import { DatabaseSync } from 'node:sqlite'
-import { beforeEach, expect, it } from 'vitest'
-import { createChatDocumentFromMessages } from '@/chat'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createChatDocumentFromMessages, parseChatMessages } from '@/chat'
 import type { SqlBindValue, SqlDatabase } from '@/local-store/sqlite/sqlite-driver'
 import { initializeSqliteNotesStore, SqliteNotesStore } from '@/local-store/sqlite/sqlite-notes-store'
 import { DefaultNoteRepository } from '@/repository'
@@ -105,4 +105,27 @@ it('reads an intact page independently while rejecting incomplete full documents
   await expect(store.getNote(id)).rejects.toThrow(/chat page/i)
   await expect(store.listPendingOps(1)).rejects.toThrow(/chat page/i)
   await expect(store.migrateChatStorage(id, 'inline')).rejects.toThrow(/chat page/i)
+})
+
+it('loads only requested tail pages for the workspace while ordinary reads stay complete', async () => {
+  const document = chat(300)
+  const id = await repo.createNote({
+    document,
+    properties: { kind: 'chat', status: 'none', markers: [], tags: [] },
+  })
+  const read = vi.spyOn(driver, 'select')
+  const tail = await store.getWorkspaceNote(id, 100)
+  expect(tail?.total).toBe(300)
+  expect(parseChatMessages(tail!.note.document!)).toEqual(parseChatMessages(document).slice(-100))
+  const pageCalls = read.mock.calls.filter(([query]) => query.includes('from chat_pages'))
+  expect(pageCalls).toHaveLength(1)
+  expect(JSON.parse(String(pageCalls[0][1]![0]))).toHaveLength(1)
+  expect((await store.getNote(id))?.document).toEqual(document)
+  expect(await store.getWorkspaceNote(id, 300)).toEqual({
+    note: await store.getNote(id), total: 0, otherParticipant: null,
+  })
+  await store.migrateChatStorage(id, 'inline')
+  expect((await store.getWorkspaceNote(id, 100))?.note.document).toEqual(document)
+  await store.hardDeleteNote(id)
+  expect(await store.getWorkspaceNote(id, 100)).toBeNull()
 })

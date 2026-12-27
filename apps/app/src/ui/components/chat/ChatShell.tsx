@@ -245,8 +245,19 @@ export function ChatShell({
   const [searchQuery, setSearchQuery] = useState('')
   const [pendingDayKey, setPendingDayKey] = useState<string | null>(null)
   const [visibleLimit, setVisibleLimit] = useState(visibleMessagesStep)
+  const chatWindow = Array.isArray(messages) ? undefined : messages.window
+  const [pending, setPending] = useState<{ limit: number; ready: boolean } | null>(null)
+  const pendingToken = useRef<symbol | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const previousCountRef = useRef(messages.length)
   const previousScrollHeightRef = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    setPending(null)
+    setLoadFailed(false)
+    previousScrollHeightRef.current = null
+    return () => { pendingToken.current = null }
+  }, [note.id, note.title])
 
   useEffect(() => {
     setTitleDraft(note.title)
@@ -415,9 +426,46 @@ export function ChatShell({
     onSendImages(files, composeAuthor)
   }
 
-  function showEarlierMessages() {
-    previousScrollHeightRef.current = feedRef.current?.scrollHeight ?? null
-    setVisibleLimit((limit) => limit + visibleMessagesStep)
+  const reveal = useCallback((limit: number) => {
+    if (limit === Infinity) {
+      setToolsOpen(true)
+    } else {
+      previousScrollHeightRef.current = feedRef.current?.scrollHeight ?? null
+      setVisibleLimit(limit)
+    }
+  }, [])
+
+  // The request and the React subscription may settle in either order. Never
+  // expose a date menu or search results from a partial document.
+  useLayoutEffect(() => {
+    if (!pending?.ready || !pendingToken.current) return
+    if (chatWindow && chatWindow.loaded < pending.limit) return
+    pendingToken.current = null
+    setPending(null)
+    reveal(pending.limit)
+  }, [chatWindow, pending, reveal])
+
+  function requestMessages(limit: number) {
+    if (pendingToken.current) return
+    setLoadFailed(false)
+    if (!chatWindow || chatWindow.loaded >= limit) {
+      reveal(limit)
+      return
+    }
+    const token = Symbol()
+    pendingToken.current = token
+    setPending({ limit, ready: false })
+    void chatWindow.loadMore(limit).then(
+      () => {
+        if (pendingToken.current === token) setPending({ limit, ready: true })
+      },
+      () => {
+        if (pendingToken.current !== token) return
+        pendingToken.current = null
+        setPending(null)
+        setLoadFailed(true)
+      },
+    )
   }
 
   return (
@@ -430,7 +478,9 @@ export function ChatShell({
             aria-label={t('chat.tools')}
             className={`sn-squircle sn-squircle--36 sn-chat-titlebar__control sn-chat-titlebar__tools-trigger${isToolsOpen || isFiltering ? ' is-on' : ''}`}
             data-active={isFiltering}
-            onClick={() => setToolsOpen((open) => !open)}
+            aria-busy={pending?.limit === Infinity}
+            aria-disabled={!!pending}
+            onClick={() => isToolsOpen ? setToolsOpen(false) : requestMessages(Infinity)}
             ref={toolsButtonRef}
             title={t('chat.tools')}
             type="button"
@@ -580,7 +630,9 @@ export function ChatShell({
           {hiddenCount > 0 ? (
             <button
               className="sn-chat-feed__earlier"
-              onClick={showEarlierMessages}
+              aria-busy={!!pending && pending.limit !== Infinity}
+              aria-disabled={!!pending}
+              onClick={() => requestMessages(visibleLimit + visibleMessagesStep)}
               type="button"
             >
               {t('chat.showEarlier', { count: hiddenCount })}
@@ -647,6 +699,11 @@ export function ChatShell({
           ))}
         </div>
 
+        {loadFailed ? (
+          <div className="sn-chat-transfer-status" data-tone="error" role="alert">
+            {t('chat.loadEarlierFailed')}
+          </div>
+        ) : null}
         {imageSendError || isSendingImages ? (
           <div
             aria-live="polite"

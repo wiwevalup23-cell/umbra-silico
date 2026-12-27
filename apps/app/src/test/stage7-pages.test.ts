@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createChatDocumentFromMessages, parseChatMessages } from '@/chat'
 import {
   chatPageIds,
+  chatTail,
   hydrateChatPage,
   hydrateChatRow,
   inlineChatPage,
@@ -132,6 +133,48 @@ describe('chat page persistence', () => {
     swapped.ids.reverse()
     expect(() => hydrateChatRow({ ...row, document: JSON.stringify(swapped) }, index(pages)))
       .toThrow(/chat page/i)
+  })
+
+  it('loads only the required tail and retains the author outside that window', async () => {
+    const doc = sample(350)
+    const first = (doc.content.content![0] as DocumentNode).content![0] as DocumentNode
+    first.attrs = { ...first.attrs, side: 'other', senderName: 'Лена' }
+    const row = note(doc)
+    const packed = await packChatRow(row)
+    const ids = chatPageIds(packed.row)
+    const requests: string[][] = []
+    const fetch = async (keys: string[]) => {
+      requests.push(keys)
+      return index(packed.pages.filter((page) => keys.includes(page.id)))
+    }
+    const expected = parseChatMessages(doc)
+    for (const count of [50, 100, 151]) {
+      const tail = await chatTail(packed.row, count, fetch)
+      expect(tail?.total).toBe(350)
+      expect(tail?.otherParticipant).toBe('Лена')
+      expect(parseChatMessages(JSON.parse(tail!.row.document))).toEqual(expected.slice(-count))
+    }
+    expect(await chatTail(packed.row, 350, fetch)).toBeNull()
+    expect(await chatTail(packed.row, Infinity, fetch)).toBeNull()
+    expect(await chatTail(row, 1, fetch)).toBeNull()
+    expect(requests).toEqual([ids.slice(-1), ids.slice(-2), ids.slice(-3)])
+    const tampered = JSON.parse(packed.row.document)
+    tampered.tail.sizes[0] = 90
+    await expect(chatTail({ ...packed.row, document: JSON.stringify(tampered) }, 50, fetch))
+      .rejects.toThrow(/chat page/i)
+    await expect(chatTail(packed.row, 1, async () => new Map())).rejects.toThrow(/chat page/i)
+    expect(hydrateChatRow(packed.row, index(packed.pages))).toEqual(row)
+  })
+
+  it('falls back to full hydration when a missing message ID depends on original offsets', async () => {
+    const doc = sample(250)
+    const first = (doc.content.content![0] as DocumentNode).content![0] as DocumentNode
+    delete first.attrs!.id
+    const packed = await packChatRow(note(doc))
+    expect(await chatTail(packed.row, 100, async () => {
+      throw new Error('Should not attempt a partial read')
+    })).toBeNull()
+    expect(hydrateChatRow(packed.row, index(packed.pages))).toEqual(note(doc))
   })
 
   it('leaves encrypted rows, empty chats, unrelated payloads and ordinary documents inline', async () => {

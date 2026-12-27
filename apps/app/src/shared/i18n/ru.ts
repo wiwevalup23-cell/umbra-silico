@@ -506,6 +506,7 @@ export const ru: Dictionary = {
   'chat.interlocutor': 'Собеседник',
   'chat.title': 'Название чата',
   'chat.lock': 'Заблокировать этот чат',
+  'chat.loadEarlierFailed': 'Не удалось загрузить сообщения. Повторите попытку.',
   'chat.tools': 'Инструменты чата',
   'chat.searchMessages': 'Поиск по сообщениям',
   'chat.jumpToDate': 'Перейти к дате',

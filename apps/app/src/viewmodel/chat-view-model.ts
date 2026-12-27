@@ -16,7 +16,7 @@ import {
   type NoteDocument,
   type NoteId,
 } from '@/shared/contracts'
-import type { ChatFeed } from '@/shared/contracts/chat'
+import type { ChatFeed, ChatWindow } from '@/shared/contracts/chat'
 import { useNoteRepository } from '@/viewmodel/repository-hooks'
 
 export type ChatImageMessageInput = {
@@ -51,7 +51,7 @@ export type ChatViewModel = {
 type UpdateDocumentFn = (noteId: NoteId, document: NoteDocument) => Promise<unknown>
 
 export function useChatViewModel(
-  note: NoteDetail | null,
+  note: (NoteDetail & { chatWindow?: ChatWindow }) | null,
   updateDocument: UpdateDocumentFn,
 ): ChatViewModel {
   const repository = useNoteRepository()
@@ -65,12 +65,19 @@ export function useChatViewModel(
   const chatNoteId = chatNote?.id ?? null
   const chatDocument = chatNote?.document ?? null
 
-  const feed = useMemo<ChatFeed>(
-    () => chatDocument
-      ? createChatFeed(chatDocument)
-      : { length: 0, otherParticipant: null, readFrom: () => [] },
-    [chatDocument],
-  )
+  const chatWindow = chatNote?.chatWindow
+  const feed = useMemo<ChatFeed>(() => {
+    if (!chatDocument) return { length: 0, otherParticipant: null, readFrom: () => [] }
+    const local = createChatFeed(chatDocument)
+    if (!chatWindow || chatWindow.total <= local.length) return local
+    const offset = chatWindow.total - local.length
+    return {
+      length: chatWindow.total,
+      window: { loaded: local.length, loadMore: chatWindow.loadMore },
+      otherParticipant: chatWindow.otherParticipant,
+      readFrom: (start) => local.readFrom(Math.max(0, start - offset)),
+    }
+  }, [chatDocument, chatWindow])
 
   // Commands are serialized and always re-read the note before mutating, so
   // two rapid sends cannot both build on the same stale document.
@@ -167,7 +174,7 @@ export function useChatViewModel(
   return {
     isChatNote: chatNote !== null,
     feed,
-    // Preserve the full-array API for consumers outside the windowed feed.
+    // Compatibility view of loaded messages. Mutations always re-read the full note.
     get messages() { return feed.readFrom(0) },
     deleteMessage,
     editMessage,
