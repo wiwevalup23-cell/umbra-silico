@@ -18,6 +18,7 @@ papers/stage-3/PLAN.md
 papers/stage-3/RESULT.md
 papers/stage-3/check_scope.py
 apps/app/scripts/stage3-list.mjs
+apps/app/scripts/stage3-list.tsx
 apps/app/scripts/stage3-browser.py
 apps/app/src/app/App.tsx
 apps/app/src/app/WorkspaceDialogs.tsx
