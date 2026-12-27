@@ -226,6 +226,13 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async getNote(id: NoteId) {
+    // An implicit single-store read completes as soon as the request succeeds.
+    // The editor needs that fast path even for a draft whose note was purged.
+    const snapshot = await this.db.notes.get(id)
+    if (!snapshot) return null
+    if (!snapshot.document?.includes('"chatPages"')) return rowToNote(snapshot)
+    // Re-read the manifest in the same transaction as the pages. A concurrent
+    // lock, prune or edit may have invalidated the initial snapshot.
     return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
       const row = await this.db.notes.get(id)
       return row ? rowToNote((await readRows(this.db, [row]))[0]) : null

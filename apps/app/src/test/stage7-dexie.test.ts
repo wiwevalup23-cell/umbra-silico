@@ -1,6 +1,6 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createChatDocumentFromMessages, parseChatMessages } from '@/chat'
 import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import { DefaultNoteRepository } from '@/repository/note-repository'
@@ -135,4 +135,17 @@ it('opens the visible tail without reading a missing early page or changing the 
   await expect(store.getNote(id)).rejects.toThrow(/chat page/i)
   await store.db.chatPages.add(first)
   expect(await store.getNote(id)).toEqual(all)
+})
+
+it('keeps plain and absent notes on the direct IndexedDB read path', async () => {
+  const id = await repository.createNote({ title: 'Ordinary' })
+  const tx = vi.spyOn(store.db, 'transaction')
+  try {
+    expect((await store.getNote(id))?.title).toBe('Ordinary')
+    expect(tx).not.toHaveBeenCalled()
+    await store.hardDeleteNote(id)
+    tx.mockClear()
+    expect(await store.getNote(id)).toBeNull()
+    expect(tx).not.toHaveBeenCalled()
+  } finally { tx.mockRestore() }
 })
