@@ -22,6 +22,7 @@ import {
   rowToFolder,
   rowToListItem,
   rowToNote,
+  rowToOperation,
   rowMatchesSearch,
   type StoredNoteListRow,
   type StoredNoteSearchRow,
@@ -35,6 +36,7 @@ import { insertRows, moveChildren } from '@/local-store/sqlite/sqlite-batches'
 import { runSqlStatements } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
+import { noteVersionSchema } from '@/shared/contracts'
 import type {
   AutomationEventId,
   AutomationEventRecord,
@@ -62,8 +64,8 @@ const noteListColumns = `
 const noteSearchColumns = `
   id,
   title,
-  preview,
-  search_text as searchText,
+  case when search_text is null then preview end as preview,
+  instr(search_text, $1) as bodyMatch,
   properties,
   deleted_at as deletedAt
 `
@@ -330,15 +332,19 @@ export class SqliteNotesStore implements LocalNotesStore {
       return []
     }
 
-    const rows = await this.db.select<StoredNoteSearchRow>(
+    // search_text was already normalized in JS on write. SQLite instr()
+    // matches literal substrings (even % and _) without transferring bodies.
+    // Keep JS case folding for raw Unicode titles, legacy previews and tags.
+    const rows = await this.db.select<StoredNoteSearchRow & { bodyMatch: number | null }>(
       `select ${noteSearchColumns}
        from notes
-       where deleted_at is null
+       where deleted_at is null and is_locked = 0
        order by updated_at desc`,
+      [normalizedTerm],
     )
 
     return rows
-      .filter((row) => rowMatchesSearch(row, normalizedTerm))
+      .filter((row) => row.bodyMatch || rowMatchesSearch(row, normalizedTerm))
       .map((row) => row.id as NoteId)
   }
 
@@ -531,6 +537,37 @@ export class SqliteNotesStore implements LocalNotesStore {
     )
 
     return orderedOperations(rows, 'newest')
+  }
+
+  async getNoteOp(id: NoteId, opId: string) {
+    const [row] = await this.db.select<StoredSyncOperationRow>(
+      `select ${opColumns} from note_ops where note_id = $1 and op_id = $2`, [id, opId],
+    )
+    return row ? rowToOperation(row) : null
+  }
+
+  async listVersions(id: NoteId) {
+    // Do not materialize document or ciphertext in the WebView. The join
+    // observes lock state and the active operation in the same read snapshot.
+    const rows = await this.db.select<{
+      opId: string; createdAt: string; changeType: string; isCurrent: number
+      isLocked: number; title: string | null; preview: string | null
+    }>(
+      `select o.op_id as opId, o.created_at as createdAt, o.type as changeType,
+              o.op_id is n.last_op_id as isCurrent,
+              json_type(o.payload, '$.note.isLocked') is 'true' as isLocked,
+              case when json_type(o.payload, '$.note.isLocked') = 'false'
+                   then json_extract(o.payload, '$.note.title') end as title,
+              case when json_type(o.payload, '$.note.isLocked') = 'false'
+                   then json_extract(o.payload, '$.note.preview') end as preview
+       from note_ops o join notes n on n.id = o.note_id
+       where o.note_id = $1
+         and (n.is_locked = 0 or json_type(o.payload, '$.note.isLocked') = 'true')
+       order by o.created_at desc, json_extract(o.payload, '$.note.localRevision') desc`, [id],
+    )
+    return rows.map((row) => noteVersionSchema.parse({
+      ...row, noteId: id, isCurrent: Boolean(row.isCurrent), isLocked: Boolean(row.isLocked),
+    }))
   }
 
   async listNoteOpSummaries(noteId: NoteId) {
