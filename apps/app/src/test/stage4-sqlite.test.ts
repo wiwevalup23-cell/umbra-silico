@@ -52,3 +52,15 @@ it('does not overwrite a concurrent insert or commit a preceding chunk on backup
   })).rejects.toThrow()
   expect(await db.store.listAllNotes()).toEqual([original])
 })
+
+it('serializes overlapping fallback transactions and recovers after one rolls back', async () => {
+  const id = await repo.createNote({ title: 'original' })
+  const note = (await db.store.getNote(id))!
+  const other = { ...note, id: noteIdSchema.parse('other') }
+  const successful = await Promise.allSettled([
+    db.store.insertBackupBatch({ cryptoProfile: null, folders: [], notes: [note] }),
+    db.store.insertBackupBatch({ cryptoProfile: null, folders: [], notes: [other] }),
+  ])
+  expect(successful.map((result) => result.status)).toEqual(['rejected', 'fulfilled'])
+  expect(await db.store.getNote(other.id)).toEqual(other)
+})

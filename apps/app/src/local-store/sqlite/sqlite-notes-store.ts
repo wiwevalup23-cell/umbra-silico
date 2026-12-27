@@ -33,7 +33,7 @@ import type {
   SqlStatement,
 } from '@/local-store/sqlite/sqlite-driver'
 import { insertRows, moveChildren } from '@/local-store/sqlite/sqlite-batches'
-import { runSqlStatements } from '@/local-store/sqlite/sqlite-driver'
+import { runSqlStatements, withTransactions } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
 import { noteVersionSchema } from '@/shared/contracts'
@@ -254,10 +254,10 @@ function automationEventBindValues(event: AutomationEventRecord): SqlBindValue[]
 }
 
 export class SqliteNotesStore implements LocalNotesStore {
-  private readonly db: SqlDatabase
+  private readonly db: Required<SqlDatabase>
 
   constructor(db: SqlDatabase) {
-    this.db = db
+    this.db = withTransactions(db)
   }
 
   async listLibraryIds() {
@@ -279,7 +279,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async deleteFolderBatch(batch: FolderDeletion) {
     const ops = batch.moves.map(({ op }) => opBindValues(operationToRow(assertOperation(op))))
-    await this.executeTransaction([...moveChildren(batch), ...insertRows(opInsert, ops)])
+    await this.db.executeTransaction([...moveChildren(batch), ...insertRows(opInsert, ops)])
   }
 
   async insertBackupBatch({ cryptoProfile, folders, notes }: BackupBatch) {
@@ -290,7 +290,7 @@ export class SqliteNotesStore implements LocalNotesStore {
       ...insertRows(folderInsert, folders.map(folderBindValues)),
       ...insertRows(noteInsert, notes.map((note) => noteBindValues(noteToRow(note)))),
     ]
-    if (statements.length) await this.executeTransaction(statements)
+    if (statements.length) await this.db.executeTransaction(statements)
   }
 
   async listAllNotes() {
@@ -365,7 +365,7 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async putConflict(note: LocalNote, copy: LocalNote) {
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       this.noteUpsertStatement(note),
       this.noteInsertStatement(copy),
       ...(!note.isLocked && copy.isLocked ? [{
@@ -376,14 +376,14 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       this.noteUpsertStatement(note),
       this.operationInsertStatement(op),
     ])
   }
 
   async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       this.noteUpsertStatement(note),
       { query: 'delete from note_ops where note_id = $1', bindValues: [note.id] },
       { query: 'delete from sync_state where key = $1', bindValues: [`notes:hold:${note.id}`] },
@@ -406,7 +406,7 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async softDeleteNoteWithOp(id: NoteId, deletedAt: string, op: SyncOperation) {
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       {
         query: `update notes
          set deleted_at = $1, sync_status = $2
@@ -478,7 +478,7 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async retryFailedOps() {
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       {
         query: `delete from note_ops where status = 'failed'
                 and exists (select 1 from notes where id = note_ops.note_id and is_locked = 1)
@@ -605,7 +605,7 @@ export class SqliteNotesStore implements LocalNotesStore {
       'select note_id as noteId from note_ops where op_id = $1', [opId],
     )
     if (known?.noteId !== ack.noteId) return false
-    await this.executeTransaction([
+    await this.db.executeTransaction([
       mark,
       {
         query: `update notes
@@ -767,26 +767,7 @@ export class SqliteNotesStore implements LocalNotesStore {
     }
   }
 
-  private async executeTransaction(statements: SqlStatement[]) {
-    if (this.db.executeTransaction) {
-      await this.db.executeTransaction(statements)
-      return
-    }
 
-    // Non-Tauri adapters used by contract tests retain the callback-style
-    // transaction fallback. The desktop adapter always uses one native SQLx
-    // transaction so BEGIN/COMMIT cannot be split across pooled connections.
-    await this.db.execute('begin immediate')
-    try {
-      for (const statement of statements) {
-        await this.db.execute(statement.query, statement.bindValues)
-      }
-      await this.db.execute('commit')
-    } catch (error) {
-      await this.db.execute('rollback')
-      throw error
-    }
-  }
 }
 
 export function createSqliteNotesStore(db: SqlDatabase): SqliteNotesStore {
