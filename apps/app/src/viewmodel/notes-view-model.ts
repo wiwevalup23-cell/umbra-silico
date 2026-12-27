@@ -92,12 +92,11 @@ export function useNotesViewModel(query: NoteListQuery = {}): NotesViewModel {
 export function useNotesSearchViewModel(query: Omit<NoteListQuery, 'search'> = {}) {
   const [searchQuery, setSearchQuery] = useState('')
   const debouncedSearch = useDebouncedValue(searchQuery, searchDebounceMs)
-  const notes = useNotesViewModel({
-    ...query,
-    search: searchQuery.trim() ? debouncedSearch : '',
-  })
+  const search = searchQuery.trim() ? debouncedSearch : ''
+  const notes = useNotesViewModel({ ...query, search })
   return {
     ...notes,
+    isFiltered: query.folderId !== undefined || Boolean(search.trim()),
     searchQuery,
     setSearchQuery,
     isSearchPending: notes.isLoading || (

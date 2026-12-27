@@ -16,20 +16,44 @@ export function createStaticLiveQuery<TValue>(value: TValue): LiveQuery<TValue> 
   }
 }
 
-/**
- * Creates a repository live query and releases it when the inputs change or
- * the component unmounts. Without the release the repository would keep
- * re-running every query a session ever created on every later write.
- */
-export function useOwnedLiveQuery<TValue>(
-  create: () => LiveQuery<TValue>,
+// Rendering is speculative. Only an effect or a committed subscriber may
+// acquire a repository registration. Reads during render use the same empty
+// snapshot until that happens. Both snapshot and loading share one owner.
+function deferredQuery<T>(create: () => LiveQuery<T>, initial: T): LiveQuery<T> {
+  let current: LiveQuery<T> | undefined
+  const acquire = () => (current ??= create())
+  return {
+    getSnapshot: () => current ? current.getSnapshot() : initial,
+    getIsLoading: () => current ? current.getIsLoading?.() ?? false : true,
+    subscribe: (listener) => acquire().subscribe(listener),
+    retain: () => acquire().retain(),
+    dispose: () => current?.dispose(),
+  }
+}
+
+export function useOwnedLiveQuery<T>(
+  create: () => LiveQuery<T[]>,
   dependencies: DependencyList,
-): LiveQuery<TValue> {
+): LiveQuery<T[]>
+export function useOwnedLiveQuery<T>(
+  create: () => LiveQuery<T>,
+  dependencies: DependencyList,
+  initial: T,
+): LiveQuery<T>
+export function useOwnedLiveQuery<T>(
+  create: () => LiveQuery<T>,
+  dependencies: DependencyList,
+  initial?: T,
+) {
   // The dependency array belongs to the caller's `create`, so it is checked at
   // the call sites (see react/exhaustive-deps additionalHooks) rather than
   // here, where the pass-through is opaque to the rule by construction.
   // oxlint-disable-next-line react/exhaustive-deps
-  const query = useMemo(create, dependencies)
+  const factory = useCallback(create, dependencies)
+  const query = useMemo(
+    () => deferredQuery<T | never[]>(factory, initial === undefined ? [] : initial),
+    [factory, initial],
+  )
 
   useEffect(() => {
     // React may tear an effect down and mount it again with the same memoized

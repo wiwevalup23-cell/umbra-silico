@@ -13,6 +13,7 @@ export { useFoldersViewModel } from './folders-view-model'
 export {
   createStaticLiveQuery,
   useLiveQuery,
+  useLiveQueryLoading,
   useOwnedLiveQuery,
 } from './live-query-view-model'
 export { searchDebounceMs, useDebouncedValue } from './use-debounced-value'

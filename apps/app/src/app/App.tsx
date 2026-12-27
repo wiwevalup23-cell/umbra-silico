@@ -25,7 +25,6 @@ import {
   useChatViewModel,
   useFoldersViewModel,
   useNoteImagesViewModel,
-  useNotesViewModel,
   useNotesSearchViewModel,
   useOverlayActions,
   useSyncViewModel,
@@ -99,7 +98,6 @@ export function AppWorkspace() {
     folderId: libraryMode === 'notes' ? foldersViewModel.activeFolderId : undefined,
   })
   const { searchQuery, setSearchQuery } = notesViewModel
-  const allNotesViewModel = useNotesViewModel()
   const trashViewModel = useTrashViewModel()
   const noteLocation = useNoteLocation()
   const activeNoteViewModel = useActiveNoteViewModel()
@@ -585,9 +583,9 @@ export function AppWorkspace() {
                   pendingOperations={visiblePendingOperations}
                   searchQuery={searchQuery}
                   isSearchPending={notesViewModel.isSearchPending}
-                  activeNoteTitle={allNotesViewModel.notes.find(
-                    (note) => note.id === selectedNoteId,
-                  )?.title}
+                  activeNoteTitle={activeNote && activeNote.id === selectedNoteId
+                    ? activeNote.isLocked ? t('note.locked') : activeNote.title
+                    : undefined}
                   scopeLabel={
                     foldersViewModel.activeFolderId !== undefined ? selectedFolderName : null
                   }
@@ -701,7 +699,7 @@ export function AppWorkspace() {
           <MobileTabBar
             activeTab={mobileTab}
             hasRemote={syncViewModel.hasRemote}
-            notes={allNotesViewModel.notes}
+            notes={notesViewModel.notes}
             onTabChange={setMobileTab}
             pendingOperations={visiblePendingOperations}
             syncStatus={syncViewModel.status}
@@ -758,7 +756,9 @@ export function AppWorkspace() {
 
       <WorkspaceDialogs
         activeNote={activeNote}
-        allNotes={allNotesViewModel.notes}
+        visibleNotes={notesViewModel.notes}
+        isListLoading={notesViewModel.isLoading}
+        isFiltered={notesViewModel.isFiltered}
         destinationFolderLabel={selectedFolderName}
         foldersViewModel={foldersViewModel}
         onCreateNote={handleCreateFromTemplate}

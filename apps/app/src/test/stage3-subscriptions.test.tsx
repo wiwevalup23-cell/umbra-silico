@@ -91,7 +91,8 @@ it('keeps one workspace list, adding a global query only while a filtered switch
   const registrations = vi.spyOn(LiveQueryRegistry.prototype, 'register')
   const render = mount()
   await render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
-  const registry = registrations.mock.contexts[0]!
+  const registry = registrations.mock.contexts[0]
+  if (!(registry instanceof LiveQueryRegistry)) throw new Error('Workspace did not register queries')
   const listReads = async () => {
     const refreshes = lists.mock.results.map(({ value }) => vi.spyOn(value, 'refresh').mockClear())
     await act(async () => { await registry.invalidate(['notes']) })

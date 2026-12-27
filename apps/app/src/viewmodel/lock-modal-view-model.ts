@@ -75,6 +75,7 @@ export function useLockModalViewModel(): LockModalViewModel {
         ? repository.liveNote(noteId)
         : createStaticLiveQuery<NoteDetail | null>(null),
     [noteId, repository],
+    null,
   )
   const note = useLiveQuery(liveQuery)
   const mode: LockModalMode = note?.isLocked ? 'unlock' : 'lock'

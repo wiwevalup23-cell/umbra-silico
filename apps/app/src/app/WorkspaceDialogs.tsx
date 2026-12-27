@@ -11,7 +11,11 @@ import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import type { FoldersViewModel } from '@/viewmodel'
 import { customBackgroundValue } from '@/shared/backgrounds'
 import {
+  createStaticLiveQuery,
   useBackupViewModel,
+  useLiveQuery,
+  useLiveQueryLoading,
+  useOwnedLiveQuery,
   useCustomBackground,
   useLockModalViewModel,
   useNoteHistoryViewModel,
@@ -57,7 +61,9 @@ export type UnsavedDraftPrompt = {
 
 export type WorkspaceDialogsProps = {
   activeNote: NoteDetail | null
-  allNotes: NoteListItem[]
+  visibleNotes: NoteListItem[]
+  isFiltered: boolean
+  isListLoading: boolean
   destinationFolderLabel: string
   /**
    * Passed down rather than re-read here: calling useFoldersViewModel again
@@ -84,7 +90,9 @@ export type WorkspaceDialogsProps = {
  */
 export function WorkspaceDialogs({
   activeNote,
-  allNotes,
+  visibleNotes,
+  isFiltered,
+  isListLoading,
   destinationFolderLabel,
   foldersViewModel,
   onCreateNote,
@@ -104,6 +112,19 @@ export function WorkspaceDialogs({
   const customBackground = useCustomBackground()
   const { settings, updateSetting } = useSettings()
   const noteRepository = useNoteRepository()
+  // Only the switcher can browse outside the current filter. A move can
+  // also target the open editor while it is hidden by the filter.
+  const needsLibrary = isFiltered && (overlay.kind === 'quickSwitcher' ||
+    (overlay.kind === 'moveNote' && !visibleNotes.some((note) => note.id === overlay.noteId)))
+  const libraryQuery = useOwnedLiveQuery(
+    () => needsLibrary ? noteRepository.liveNoteList() : createStaticLiveQuery<NoteListItem[]>([]),
+    [needsLibrary, noteRepository],
+  )
+  const library = useLiveQuery(libraryQuery)
+  const libraryLoading = useLiveQueryLoading(libraryQuery)
+  // Until the first result, Enter would otherwise trigger "New note".
+  const switcherReady = !(needsLibrary ? libraryLoading : isListLoading)
+  const allNotes = needsLibrary ? library : visibleNotes
   const imageRepository = useImageRepository()
   const syncEngine = useSyncEngine()
   // History is read only while its dialog is open; passing null keeps the op
@@ -114,7 +135,7 @@ export function WorkspaceDialogs({
 
   return (
     <Suspense fallback={null}>
-      {overlay.kind === 'quickSwitcher' ? (
+      {overlay.kind === 'quickSwitcher' && switcherReady ? (
         <QuickSwitcher
           notes={allNotes}
           onClose={close}
