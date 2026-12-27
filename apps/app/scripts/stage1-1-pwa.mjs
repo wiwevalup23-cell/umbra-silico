@@ -626,8 +626,10 @@ with sync_playwright() as p:
             page.locator(".ProseMirror").click()
             page.keyboard.type("Mobile $$\\\\alpha + \\\\beta$$ ")
             page.wait_for_selector(".ProseMirror .katex", timeout=10000)
+            page.fill("#sn-editor-title", "Mobile draft " + loc)
             page.keyboard.press("Control+s")
-            page.wait_for_timeout(1000)
+            # The Notes tab is hidden while editing on a narrow screen.
+            page.locator(".sn-note-card", has_text="Mobile draft " + loc).first.wait_for(state="attached")
 
             ctx.set_offline(True)
             page.reload(wait_until="load")
@@ -635,6 +637,7 @@ with sync_playwright() as p:
             # On narrow screens reload opens on the Notes tab; tap the note to open Editor offline.
             page.locator(".sn-note-card").first.click()
             page.wait_for_selector(".ProseMirror .katex", timeout=15000)
+            assert page.input_value("#sn-editor-title") == "Mobile draft " + loc
             formula_mobile = check_formula_and_fonts(page, ".ProseMirror .katex")
             assert not console_errors, f"Unexpected narrow page errors ({loc}): {console_errors}"
             narrow_results[loc] = {
@@ -663,6 +666,34 @@ with sync_playwright() as p:
         )
         assert marker_before is None, f"Unexpected marker in Build 1: {marker_before}"
 
+        # A second client has an unsaved draft. Only this tab's synthetic
+        # note writes fail. The service worker and its responses stay real.
+        draft = ctx.new_page()
+        draft.goto(root_url, wait_until="networkidle")
+        draft.click('button[aria-label="Create note"], button[aria-label="Создать заметку"]')
+        draft.wait_for_selector("#sn-editor-title")
+        draft.evaluate("""() => {
+            const put = IDBObjectStore.prototype.put;
+            window.restoreWrites = () => { IDBObjectStore.prototype.put = put };
+            IDBObjectStore.prototype.put = function (...args) {
+                if (this.name === 'notes') {
+                    window.failedDraftWrites = (window.failedDraftWrites || 0) + 1;
+                    throw new DOMException('Synthetic write failure', 'QuotaExceededError');
+                }
+                return put.apply(this, args);
+            };
+        }""")
+        draft.locator(".ProseMirror").click()
+        draft.keyboard.type("Offline draft body")
+        draft.fill("#sn-editor-title", "Draft across update")
+        draft.keyboard.press("Control+s")
+        draft.wait_for_function("() => window.failedDraftWrites > 0")
+        native_prompts = []
+        def accept_navigation(dialog):
+            native_prompts.append(dialog.type)
+            dialog.accept()
+        draft.on("dialog", accept_navigation)
+
         # Hot-swap server root on the SAME origin to Build 2 (unaltered Build 2 sw.js)
         switch_server_to_build2()
 
@@ -680,6 +711,24 @@ with sync_playwright() as p:
             after_update["indexCacheEntry"],
         )
 
+        draft.wait_for_function("""() =>
+            document.querySelector('#sn-unsaved-dialog-heading') ||
+            document.querySelector('meta[name="x-umbra-build"]')
+        """, timeout=15000)
+        assert draft.locator("#sn-unsaved-dialog-heading").is_visible(), (
+            "An update bypassed the unsaved draft prompt", native_prompts
+        )
+        assert draft.input_value("#sn-editor-title") == "Draft across update"
+        assert "Offline draft body" in draft.locator(".ProseMirror").inner_text()
+        assert not native_prompts, native_prompts
+        draft.evaluate("() => window.restoreWrites()")
+        with draft.expect_navigation(wait_until="load", timeout=25000):
+            draft.locator(".sn-confirm-dialog__actions button").nth(1).click()
+        draft.wait_for_function("""() => document.querySelector('meta[name="x-umbra-build"]') &&
+            document.querySelector('#sn-editor-title')?.value === 'Draft across update' &&
+            document.querySelector('.ProseMirror')?.textContent.includes('Offline draft body')""")
+        assert not native_prompts, native_prompts
+
         # Go offline and reload: Build 2 MUST be served offline from the updated SW cache
         ctx.set_offline(True)
         page.reload(wait_until="load")
@@ -689,6 +738,14 @@ with sync_playwright() as p:
         )
         assert marker_after_offline["marker"] == "v2-update-check", marker_after_offline
         assert marker_after_offline["online"] is False, marker_after_offline
+
+        draft.reload(wait_until="load")
+        draft.wait_for_function("""() => !navigator.onLine &&
+            document.querySelector('#sn-editor-title')?.value === 'Draft across update' &&
+            document.querySelector('.ProseMirror')?.textContent.includes('Offline draft body')""")
+        report["draftAcrossUpdate"] = {
+            "blockedOnWriteFailure": True, "savedAfterRetry": True, "reopenedOffline": True,
+        }
 
         report["sameOriginSwUpdate"] = {
             "indexCacheEntryBefore": before_update["indexCacheEntry"],

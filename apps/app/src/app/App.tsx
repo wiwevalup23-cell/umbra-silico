@@ -199,6 +199,18 @@ export function AppWorkspace() {
     void flushTransition(transition)
   }, [flushTransition])
 
+  useLayoutEffect(() => {
+    function handleUpdate(event: Event) {
+      event.preventDefault()
+      // An existing transition takes priority. If the user stays here, the
+      // activated worker will serve the new version on the next page load.
+      if (!restoringNoteId) runWithSavedEditor(() => window.location.reload())
+    }
+
+    window.addEventListener('umbra:before-update', handleUpdate)
+    return () => window.removeEventListener('umbra:before-update', handleUpdate)
+  }, [restoringNoteId, runWithSavedEditor])
+
   const handleRetryAfterSaveFailure = useCallback(() => {
     const transition = pendingTransitionRef.current
     if (!transition || transition.running) return
