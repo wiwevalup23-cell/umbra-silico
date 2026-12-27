@@ -191,6 +191,7 @@ class MemorySqlDatabase implements SqlDatabase {
 
     if (
       normalized.startsWith('create table') ||
+      normalized.startsWith('create trigger') ||
       normalized.startsWith('create index') ||
       normalized.startsWith('alter table')
     ) {

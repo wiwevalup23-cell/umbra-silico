@@ -123,3 +123,12 @@ on images (deleted_at);
 create table if not exists snapshot_guard (
   stale integer not null constraint stale_library_snapshot check (stale = 0)
 );
+
+create table if not exists chat_pages (
+  id text primary key,
+  note_id text not null,
+  data text not null,
+  refs integer not null check (refs >= 0)
+);
+
+create index if not exists chat_pages_note_idx on chat_pages (note_id);

@@ -33,6 +33,13 @@ import type {
   SqlStatement,
 } from '@/local-store/sqlite/sqlite-driver'
 import { insertRows, moveChildren } from '@/local-store/sqlite/sqlite-batches'
+import {
+  ChatPageBatch,
+  hydrateRows,
+  installPageTriggers,
+  migratePages,
+  readPage,
+} from '@/local-store/sqlite/sqlite-chat-pages'
 import { runSqlStatements, withTransactions } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
@@ -260,6 +267,14 @@ export class SqliteNotesStore implements LocalNotesStore {
     this.db = withTransactions(db)
   }
 
+  readChatPage(id: NoteId, index: number) {
+    return readPage(this.db, id, index)
+  }
+
+  migrateChatStorage(id: NoteId, mode: 'paged' | 'inline') {
+    return migratePages(this.db, id, mode)
+  }
+
   async listLibraryIds() {
     const rows = await this.db.select<{ id: string; kind: string }>(
       "select id, 'note' as kind from notes union all select id, 'folder' as kind from folders",
@@ -274,23 +289,27 @@ export class SqliteNotesStore implements LocalNotesStore {
     const rows = await this.db.select<StoredNoteRow>(
       `select ${noteColumns} from notes where parent_folder_id = $1 and deleted_at is null`, [id],
     )
-    return rows.map(rowToNote)
+    return (await hydrateRows(this.db, rows)).map(rowToNote)
   }
 
   async deleteFolderBatch(batch: FolderDeletion) {
-    const ops = batch.moves.map(({ op }) => opBindValues(operationToRow(assertOperation(op))))
-    await this.db.executeTransaction([...moveChildren(batch), ...insertRows(opInsert, ops)])
+    const pages = new ChatPageBatch()
+    const ops = await Promise.all(batch.moves.map(({ op }) =>
+      pages.pack(operationToRow(assertOperation(op)))))
+    await this.write(pages, [...moveChildren(batch), ...insertRows(opInsert, ops.map(opBindValues))])
   }
 
   async insertBackupBatch({ cryptoProfile, folders, notes }: BackupBatch) {
     // A duplicate that appeared after listLibraryIds must roll everything
     // back, including the crypto profile. Never upsert existing local rows.
+    const pages = new ChatPageBatch()
+    const rows = await Promise.all(notes.map((note) => pages.pack(noteToRow(note))))
     const statements = [
       ...insertRows(profileInsert, cryptoProfile ? [cryptoProfileBindValues(cryptoProfile)] : []),
       ...insertRows(folderInsert, folders.map(folderBindValues)),
-      ...insertRows(noteInsert, notes.map((note) => noteBindValues(noteToRow(note)))),
+      ...insertRows(noteInsert, rows.map(noteBindValues)),
     ]
-    if (statements.length) await this.db.executeTransaction(statements)
+    if (statements.length) await this.db.executeTransaction([...await pages.reserve(this.db), ...statements])
   }
 
   async listAllNotes() {
@@ -300,15 +319,18 @@ export class SqliteNotesStore implements LocalNotesStore {
        order by created_at asc`,
     )
 
-    return rows.map(rowToNote)
+    return (await hydrateRows(this.db, rows)).map(rowToNote)
   }
 
-  async listNotes() {
+  async listNotes(ids?: readonly NoteId[]) {
+    if (ids?.length === 0) return []
     const rows = await this.db.select<StoredNoteListRow>(
       `select ${noteListColumns}
        from notes
        where deleted_at is null
+       ${ids ? 'and id in (select value from json_each($1))' : ''}
        order by updated_at desc`,
+      ids ? [JSON.stringify(ids)] : [],
     )
 
     return rows.map(rowToListItem)
@@ -357,17 +379,19 @@ export class SqliteNotesStore implements LocalNotesStore {
       [id],
     )
 
-    return rows[0] ? rowToNote(rows[0]) : null
+    return rows[0] ? rowToNote((await hydrateRows(this.db, rows))[0]) : null
   }
 
   async putNote(note: LocalNote) {
-    await this.upsertNote(note)
+    const pages = new ChatPageBatch()
+    await this.write(pages, [this.noteUpsertStatement(await pages.pack(noteToRow(note)))])
   }
 
   async putConflict(note: LocalNote, copy: LocalNote) {
-    await this.db.executeTransaction([
-      this.noteUpsertStatement(note),
-      this.noteInsertStatement(copy),
+    const pages = new ChatPageBatch()
+    await this.write(pages, [
+      this.noteUpsertStatement(await pages.pack(noteToRow(note))),
+      this.noteInsertStatement(await pages.pack(noteToRow(copy))),
       ...(!note.isLocked && copy.isLocked ? [{
         query: 'insert or replace into sync_state (key, value, updated_at) values ($1, $2, $3)',
         bindValues: [`notes:hold:${note.id}`, '1', new Date().toISOString()],
@@ -376,19 +400,19 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
-    await this.db.executeTransaction([
-      this.noteUpsertStatement(note),
-      this.operationInsertStatement(op),
-    ])
+    const pages = new ChatPageBatch()
+    const pair = await pages.pair(noteToRow(note), operationToRow(assertOperation(op)))
+    await this.write(pages, [this.noteUpsertStatement(pair.note), this.operationInsertStatement(pair.op)])
   }
 
   async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
-    await this.db.executeTransaction([
-      this.noteUpsertStatement(note),
+    const pages = new ChatPageBatch()
+    await this.write(pages, [
+      this.noteUpsertStatement(await pages.pack(noteToRow(note))),
       { query: 'delete from note_ops where note_id = $1', bindValues: [note.id] },
       { query: 'delete from sync_state where key = $1', bindValues: [`notes:hold:${note.id}`] },
-      ...(op ? [this.operationInsertStatement(op)] : []),
-      ...(copy ? [this.noteInsertStatement(copy)] : []),
+      ...(op ? [this.operationInsertStatement(await pages.pack(operationToRow(assertOperation(op))))] : []),
+      ...(copy ? [this.noteInsertStatement(await pages.pack(noteToRow(copy)))] : []),
     ])
   }
 
@@ -406,14 +430,15 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async softDeleteNoteWithOp(id: NoteId, deletedAt: string, op: SyncOperation) {
-    await this.db.executeTransaction([
+    const pages = new ChatPageBatch()
+    await this.write(pages, [
       {
         query: `update notes
          set deleted_at = $1, sync_status = $2
          where id = $3`,
         bindValues: [deletedAt, 'dirty', id],
       },
-      this.operationInsertStatement(op),
+      this.operationInsertStatement(await pages.pack(operationToRow(assertOperation(op)))),
     ])
   }
 
@@ -459,7 +484,9 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async enqueueOp(op: SyncOperation) {
-    await this.insertOperation(op)
+    const pages = new ChatPageBatch()
+    const row = await pages.pack(operationToRow(assertOperation(op)))
+    await this.write(pages, [this.operationInsertStatement(row)])
   }
 
   async countPendingOps() {
@@ -524,7 +551,7 @@ export class SqliteNotesStore implements LocalNotesStore {
       ['pending', limit],
     )
 
-    return orderedOperations(rows, 'oldest', limit)
+    return orderedOperations(await hydrateRows(this.db, rows), 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {
@@ -536,14 +563,14 @@ export class SqliteNotesStore implements LocalNotesStore {
       [noteId],
     )
 
-    return orderedOperations(rows, 'newest')
+    return orderedOperations(await hydrateRows(this.db, rows), 'newest')
   }
 
   async getNoteOp(id: NoteId, opId: string) {
     const [row] = await this.db.select<StoredSyncOperationRow>(
       `select ${opColumns} from note_ops where note_id = $1 and op_id = $2`, [id, opId],
     )
-    return row ? rowToOperation(row) : null
+    return row ? rowToOperation((await hydrateRows(this.db, [row]))[0]) : null
   }
 
   async listVersions(id: NoteId) {
@@ -709,23 +736,27 @@ export class SqliteNotesStore implements LocalNotesStore {
     )
   }
 
-  private async upsertNote(note: LocalNote) {
-    const statement = this.noteUpsertStatement(note)
-    await this.db.execute(statement.query, statement.bindValues)
+  private async write(pages: ChatPageBatch, statements: SqlStatement[]) {
+    const reservations = await pages.reserve(this.db)
+    if (!reservations.length && statements.length === 1) {
+      await this.db.execute(statements[0].query, statements[0].bindValues)
+      return
+    }
+    await this.db.executeTransaction([...reservations, ...statements])
   }
 
-  private noteInsertStatement(note: LocalNote): SqlStatement {
+  private noteInsertStatement(note: StoredNoteRow): SqlStatement {
     return {
       query: `${noteInsert}
        values (
          $1, $2, $3, $4, $5, $6, $7, $8, $9,
          $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
        )`,
-      bindValues: noteBindValues(noteToRow(note)),
+      bindValues: noteBindValues(note),
     }
   }
 
-  private noteUpsertStatement(note: LocalNote): SqlStatement {
+  private noteUpsertStatement(note: StoredNoteRow): SqlStatement {
     const insert = this.noteInsertStatement(note)
     return {
       ...insert,
@@ -754,20 +785,13 @@ export class SqliteNotesStore implements LocalNotesStore {
     }
   }
 
-  private async insertOperation(op: SyncOperation) {
-    const statement = this.operationInsertStatement(op)
-    await this.db.execute(statement.query, statement.bindValues)
-  }
-
-  private operationInsertStatement(op: SyncOperation): SqlStatement {
+  private operationInsertStatement(op: StoredSyncOperationRow): SqlStatement {
     return {
       query: `${opInsert}
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      bindValues: opBindValues(operationToRow(assertOperation(op))),
+      bindValues: opBindValues(op),
     }
   }
-
-
 }
 
 export function createSqliteNotesStore(db: SqlDatabase): SqliteNotesStore {
@@ -792,6 +816,7 @@ export async function initializeSqliteNotesStore(db: SqlDatabase): Promise<void>
   await runSqlStatements(db, tableStatements.join(';'))
   await ensureSqliteNotesMigrations(db)
   await runSqlStatements(db, indexStatements.join(';'))
+  await installPageTriggers(db)
 }
 
 async function ensureSqliteNotesMigrations(db: SqlDatabase): Promise<void> {

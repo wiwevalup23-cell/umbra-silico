@@ -122,6 +122,31 @@ export async function packChatRow<T extends Source>(row: T): Promise<{ row: T; p
   return { row: packed, pages: [...new Map(chunks.map((page) => [page.id, page])).values()] }
 }
 
+/** Reuse physical pages when the history entry really snapshots the current row. */
+export async function packChatPair<N extends Extract<Source, { id: string }>, O extends Extract<Source, { noteId: string }>>(
+  note: N,
+  op: O,
+): Promise<{ note: N; op: O; pages: ChatPageRow[] }> {
+  const packed = await packChatRow(note)
+  if (packed.pages.length && note.id === op.noteId && packed.row.document) {
+    const snapshot = open(op, op.payload)
+    if (snapshot && JSON.stringify(snapshot.document) === note.document) {
+      return {
+        note: packed.row,
+        op: snapshot.replace(JSON.parse(packed.row.document)),
+        pages: packed.pages,
+      }
+    }
+  }
+  const history = await packChatRow(op)
+  const records = [...packed.pages, ...history.pages]
+  return {
+    note: packed.row,
+    op: history.row,
+    pages: [...new Map(records.map((page) => [page.id, page])).values()],
+  }
+}
+
 function readManifest<T extends Source>(row: T) {
   const json = raw(row)
   if (!json?.includes('"chatPages"')) return null

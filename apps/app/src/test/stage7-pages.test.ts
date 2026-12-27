@@ -5,6 +5,7 @@ import {
   hydrateChatPage,
   hydrateChatRow,
   inlineChatPage,
+  packChatPair,
   packChatRow,
   type ChatPageRow,
 } from '@/local-store/chat-pages'
@@ -71,6 +72,17 @@ describe('chat page persistence', () => {
     expect(inlineChatPage(row, 1)).toEqual(second)
     expect(inlineChatPage(row, -1)).toBeNull()
     expect(inlineChatPage(row, 3)).toBeNull()
+  })
+
+  it('shares equal note and outbox pages but preserves divergent snapshots', async () => {
+    const row = note(sample(102))
+    for (const count of [102, 103]) {
+      const op = operation(sample(count))
+      const pair = await packChatPair(row, op)
+      expect(pair.pages).toHaveLength(count === 102 ? 2 : 3)
+      expect(hydrateChatRow(pair.note, index(pair.pages))).toEqual(row)
+      expect(hydrateChatRow(pair.op, index(pair.pages))).toEqual(op)
+    }
   })
 
   it('round trips a mixed legacy document without changing message ids or node boundaries', async () => {
