@@ -198,12 +198,16 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async listPendingOps(limit: number) {
-    const rows = await this.db.noteOps
-      .where('status')
-      .equals('pending')
-      .sortBy('createdAt')
-
-    return orderedOperations(rows, 'oldest', limit)
+    const prefix = 'notes:hold:'
+    const [rows, holds] = await Promise.all([
+      this.db.noteOps.where('status').anyOf('pending', 'failed').sortBy('createdAt'),
+      this.db.syncState.where('key').startsWith(prefix).primaryKeys(),
+    ])
+    const blocked = new Set(holds.map((key) => key.slice(prefix.length)))
+    for (const row of rows) {
+      if (row.status === 'failed') blocked.add(row.noteId)
+    }
+    return orderedOperations(rows.filter((row) => !blocked.has(row.noteId)), 'oldest', limit)
   }
 
   async listNoteOps(noteId: NoteId) {

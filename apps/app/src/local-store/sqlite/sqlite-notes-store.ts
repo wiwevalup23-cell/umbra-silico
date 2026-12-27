@@ -443,16 +443,21 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async listPendingOps(limit: number) {
     if (limit <= 0) return []
+    // Filter before the cutoff so one held note cannot fill a whole batch
+    // and a newer edit cannot overtake an earlier failed revision.
+    const sendable = `status = $1
+      and note_id not in (select note_id from note_ops where status = 'failed')
+      and not exists (select 1 from sync_state where key = 'notes:hold:' || note_ops.note_id)`
     // Include the cutoff timestamp in full. Both probes use the existing
     // (status, created_at) index and never sort or parse JSON in SQLite.
     const rows = await this.db.select<StoredSyncOperationRow>(
       `select ${opColumns}
        from note_ops
-       where status = $1
+       where ${sendable}
          and created_at <= coalesce(
-           (select created_at from note_ops where status = $1
+           (select created_at from note_ops where ${sendable}
             order by created_at asc limit 1 offset ($2 - 1)),
-           (select max(created_at) from note_ops where status = $1)
+           (select max(created_at) from note_ops where ${sendable})
          )
        order by created_at asc`,
       ['pending', limit],

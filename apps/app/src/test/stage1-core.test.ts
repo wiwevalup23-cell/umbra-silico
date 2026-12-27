@@ -289,7 +289,8 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     store = await reopen()
     repository = new DefaultNoteRepository({ ...options, localStore: store })
     await repository.updateNote(id, { title: 'Still local' })
-    const [edit] = await repository.getPendingOps(1)
+    const [edit] = await store.listNoteOps(id)
+    expect(await repository.getPendingOps(1)).toEqual([])
     expect(await repository.isOpPending(id, edit.opId)).toBe(false)
     expect(await echo(lock, 2)).toBe('skipped')
     expect(await store.listAllNotes()).toHaveLength(2)
@@ -463,6 +464,36 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     expect(await echo(lock, 3)).toBe('applied')
     await expect(editor.update({ title: 'Stale' })).rejects.toThrow('stale')
     expect(await repository.getNote(id)).toMatchObject({ isLocked: true, localRevision: 3 })
+  })
+
+  it.each(['failed', 'held'])('does not let a %s note block other notes at a batch boundary', async (state) => {
+    const { id, lock } = await peerLock()
+    await repository.updateNote(id, { title: 'First edit' })
+    const [first] = await store.listPendingOps(1)
+    if (state === 'failed') await repository.markOpFailed(first.opId, 'synthetic failure')
+    else await echo(lock, 2)
+    await repository.updateNote(id, { title: 'Do not overtake' })
+    const later = new DefaultNoteRepository({
+      ...options, localStore: store, clock: () => '2026-12-26T00:00:00.000Z',
+    })
+    const other = await later.createNote({ title: 'Independent' })
+    await later.updateNote(other, { title: 'Second independent edit' })
+    const pushed: string[] = []
+    const engine = new DefaultSyncEngine({
+      noteRepository: repository, outboxLimit: 1,
+      networkState: { getState: () => 'online', subscribe: () => () => undefined },
+      remoteGateway: {
+        pushOperation: async (op) => { pushed.push(op.noteId); return 10 + pushed.length },
+        pullSince: async () => [], subscribeToChanges: () => () => undefined,
+      },
+    })
+    await engine.start()
+    await engine.whenSettled()
+    expect(pushed).toEqual([other, other])
+    expect(engine.getStatus()).toMatchObject({ pendingOperations: 2 })
+    expect(engine.getStatus().status).not.toBe('idle')
+    expect(await store.getNote(other)).toMatchObject({ syncStatus: 'synced' })
+    await engine.stop()
   })
 
   it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {

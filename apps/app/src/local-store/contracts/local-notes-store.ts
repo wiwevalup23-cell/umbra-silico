@@ -52,6 +52,7 @@ export interface LocalNotesStore extends AutomationEventStore {
   /** Re-open the retry budget only on explicit user request. */
   retryFailedOps(): Promise<void>
   isOpPending(opId: string): Promise<boolean>
+  /** Sendable rows only. Exclude held notes and edits behind a failed send before limiting. */
   listPendingOps(limit: number): Promise<SyncOperation[]>
   /** Every retained operation for a note, newest first. */
   listNoteOps(noteId: NoteId): Promise<SyncOperation[]>

@@ -275,10 +275,9 @@ export class DefaultSyncEngine implements SyncEngine {
         if (!active()) return
         if (reason === 'manual') await this.noteRepository.retryFailedOps()
         if (!active()) return
-        const counts = await this.refreshPendingOperations()
-        if (counts.failed) throw new Error('Unsent operations need a manual retry.')
-        pending = counts.pending
+        pending = (await this.refreshPendingOperations()).pending
       }
+      let held = false
       while (active() && pending > 0) {
         const batch = await processOutbox({
           limit: this.outboxLimit,
@@ -291,6 +290,11 @@ export class DefaultSyncEngine implements SyncEngine {
         if (!active()) return
         const { pending: remaining } = await this.refreshPendingOperations()
         if (batch.failed.length) throw new Error(`${batch.failed.length} outbox operation(s) failed.`)
+        if (!batch.pushed.length && remaining >= pending) {
+          // Only held or dependent edits remain. Keep pulling peer changes.
+          held = true
+          break
+        }
         if (remaining > 0 && remaining >= pending) {
           // A concurrent local save schedules another pass and can replace
           // the rows we just sent. Otherwise stop instead of spinning.
@@ -309,7 +313,8 @@ export class DefaultSyncEngine implements SyncEngine {
         this.setStatus({
           lastError: null,
           lastSyncedAt: this.clock(),
-          status: conflicts || this.status.status === 'conflict' ? 'conflict' : 'idle',
+          status: conflicts || (held && final.pending) || this.status.status === 'conflict'
+            ? 'conflict' : 'idle',
         })
       }
     } catch (error) {

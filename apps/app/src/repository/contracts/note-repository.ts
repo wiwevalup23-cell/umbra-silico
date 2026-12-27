@@ -97,6 +97,7 @@ export interface NoteRepository {
   /** Re-open the retry budget only on explicit user request. */
   retryFailedOps(): Promise<void>
   isOpPending(noteId: NoteId, opId: string): Promise<boolean>
+  /** A failed send or unresolved remote lock holds only the affected note. */
   getPendingOps(limit: number): Promise<SyncOperation[]>
   getLastServerRevision(): Promise<number>
   /** Acknowledge only a known local operation. Never replay its snapshot. */

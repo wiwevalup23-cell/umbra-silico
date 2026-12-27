@@ -290,7 +290,8 @@ class MemoryNoteRepository implements NoteRepository {
   }
 
   async getPendingOps(limit: number): Promise<SyncOperation[]> {
-    return this.operations.filter((operation) => operation.status === 'pending').slice(0, limit)
+    const blocked = new Set(this.operations.filter((op) => op.status === 'failed').map((op) => op.noteId))
+    return this.operations.filter((op) => op.status === 'pending' && !blocked.has(op.noteId)).slice(0, limit)
   }
 
   async getLastServerRevision(): Promise<number> {
