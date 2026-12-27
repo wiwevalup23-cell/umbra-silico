@@ -16,6 +16,8 @@ apps/app/src/local-store/dexie/dexie-images-store.ts
 apps/app/src/local-store/sqlite/sqlite-images-store.ts
 apps/app/src/local-store/sqlite/sqlite-notes-store.ts
 apps/app/src/local-store/local-notes-store-factory.ts
+apps/app/src/local-store/dexie/browser-stores.ts
+apps/app/src/local-store/sqlite/tauri-stores.ts
 apps/app/src/repository/image-repository.ts
 apps/app/src/test/image-repository.test.ts
 apps/app/src/test/local-images-store.contract.test.ts

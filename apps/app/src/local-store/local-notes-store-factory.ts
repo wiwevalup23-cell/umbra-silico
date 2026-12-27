@@ -1,14 +1,4 @@
 import type { LocalImagesStore, LocalNotesStore } from '@/local-store/contracts'
-import { createDexieDatabase } from '@/local-store/dexie/dexie-db'
-import { createDexieImagesStore } from '@/local-store/dexie/dexie-images-store'
-import { createDexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
-import { createTauriFsBlobStore } from '@/local-store/fs/tauri-fs-blob-store'
-import { createSqliteImagesStore } from '@/local-store/sqlite/sqlite-images-store'
-import {
-  createSqliteNotesStore,
-  initializeSqliteNotesStore,
-} from '@/local-store/sqlite/sqlite-notes-store'
-import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 
 export type LocalStoreRuntime = 'browser' | 'tauri'
 
@@ -27,24 +17,10 @@ export type LocalStores = {
 export async function createLocalStores(
   options: LocalNotesStoreFactoryOptions,
 ): Promise<LocalStores> {
-  if (options.runtime === 'tauri') {
-    const db = await loadTauriSqliteDatabase(
-      options.databaseName ? `sqlite:${options.databaseName}` : undefined,
-    )
-    await initializeSqliteNotesStore(db)
-
-    return {
-      notesStore: createSqliteNotesStore(db),
-      imagesStore: createSqliteImagesStore(db, createTauriFsBlobStore()),
-    }
-  }
-
-  const database = createDexieDatabase(options.databaseName)
-
-  return {
-    notesStore: createDexieNotesStore({ database }),
-    imagesStore: createDexieImagesStore({ database }),
-  }
+  const adapter = options.runtime === 'tauri'
+    ? await import('./sqlite/tauri-stores')
+    : await import('./dexie/browser-stores')
+  return adapter.openStores(options.databaseName)
 }
 
 export async function createLocalNotesStore(
