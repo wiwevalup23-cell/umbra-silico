@@ -13,7 +13,7 @@ import {
 import { DefaultNoteRepository } from '@/repository'
 import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mapper'
 import { documentV1Contract, noteIdSchema, operationIdSchema, type SyncOperation } from '@/shared/contracts'
-import { applyRemoteChange } from '@/sync/remote-pull'
+import { applyRemoteChange, pullRemoteChanges } from '@/sync/remote-pull'
 import { pushOperation } from '@/sync/remote-push'
 import { DefaultSyncEngine } from '@/sync'
 
@@ -150,6 +150,7 @@ const fixedTime = '2026-12-25T12:00:00.000Z'
 const options = { userId: 'test_user', deviceId: 'test_device', clock: () => fixedTime }
 
 describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (adapter) => {
+  let failNext: (fault: 'copy' | 'cleanup') => () => void
   let store: LocalNotesStore
   let close: () => Promise<void>
   let reopen: () => Promise<LocalNotesStore>
@@ -160,11 +161,27 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
       if (!sqlite) return context.skip()
       const database = new TestDatabase()
       await initializeSqliteNotesStore(database)
+      failNext = (fault) => {
+        const target = fault === 'copy'
+          ? 'insert on notes when not exists (select 1 from notes where id = new.id)'
+          : 'delete on note_ops'
+        database.db.exec(`create trigger fail_write before ${target}
+          begin select raise(abort, 'synthetic write failure'); end;`)
+        return () => database.db.exec('drop trigger fail_write')
+      }
       close = async () => database.db.close()
       reopen = async () => createSqliteNotesStore(database)
     } else {
       const databaseName = crypto.randomUUID()
       let current: DexieNotesStore | undefined
+      failNext = (fault) => {
+        const fail = () => { throw new Error('synthetic write failure') }
+        const hook = fault === 'copy'
+          ? current!.db.notes.hook('creating')
+          : current!.db.noteOps.hook('deleting')
+        hook.subscribe(fail)
+        return () => hook.unsubscribe(fail)
+      }
       close = async () => current?.db.delete()
       reopen = async () => {
         current?.db.close()
@@ -176,6 +193,41 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     repository = new DefaultNoteRepository({ ...options, localStore: store })
   })
   afterEach(async () => close?.())
+
+  it('rolls back a failed conflict copy and retries the same revision exactly once', async () => {
+    const id = await repository.createNote({ title: 'Local' })
+    const before = (await store.getNote(id))!
+    if (before.isLocked) throw new Error('Expected a plaintext note')
+    const change = {
+      noteId: id, serverRevision: 100, changedByDeviceId: null,
+      payload: mapLocalNoteToSyncPayload({
+        ...before, title: 'Peer', lastOpId: operationIdSchema.parse('peer'),
+      }),
+    }
+    const pull = async () => pullRemoteChanges({
+      clock: options.clock, noteRepository: repository,
+      sinceRevision: await repository.getLastServerRevision(),
+      remoteGateway: {
+        pullSince: async () => [change],
+        pushOperation: async () => 0,
+        subscribeToChanges: () => () => undefined,
+      },
+    })
+
+    const resume = failNext('copy')
+    await expect(pull()).rejects.toThrow('synthetic write failure')
+    resume()
+    expect(await repository.getLastServerRevision()).toBe(0)
+    expect(await store.listAllNotes()).toEqual([before])
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...options, localStore: store })
+    expect(await pull()).toMatchObject({ conflicts: 1 })
+    expect(await repository.getLastServerRevision()).toBe(100)
+    expect(await pull()).toMatchObject({ skipped: 1 })
+    expect(await store.getNote(id)).toMatchObject({ title: 'Local', syncStatus: 'conflict' })
+    expect((await store.listAllNotes()).map((n) => n.title).sort())
+      .toEqual(['Local', 'Peer (Conflict copy)'])
+  })
 
   it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {
     const id = await repository.createNote({ title: 'Private' })

@@ -300,6 +300,13 @@ export class SqliteNotesStore implements LocalNotesStore {
     await this.upsertNote(note)
   }
 
+  async putConflict(note: LocalNote, copy: LocalNote) {
+    await this.executeTransaction([
+      this.noteUpsertStatement(note),
+      this.noteInsertStatement(copy),
+    ])
+  }
+
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
     await this.executeTransaction([
       this.noteUpsertStatement(note),
@@ -582,7 +589,7 @@ export class SqliteNotesStore implements LocalNotesStore {
     await this.db.execute(statement.query, statement.bindValues)
   }
 
-  private noteUpsertStatement(note: LocalNote): SqlStatement {
+  private noteInsertStatement(note: LocalNote): SqlStatement {
     return {
       query: `insert into notes (
          id, user_id, schema_version, title, preview, is_locked, document,
@@ -593,7 +600,16 @@ export class SqliteNotesStore implements LocalNotesStore {
        values (
          $1, $2, $3, $4, $5, $6, $7, $8, $9,
          $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
-       )
+       )`,
+      bindValues: noteBindValues(noteToRow(note)),
+    }
+  }
+
+  private noteUpsertStatement(note: LocalNote): SqlStatement {
+    const insert = this.noteInsertStatement(note)
+    return {
+      ...insert,
+      query: `${insert.query}
        on conflict(id) do update set
          user_id = excluded.user_id,
          schema_version = excluded.schema_version,
@@ -615,7 +631,6 @@ export class SqliteNotesStore implements LocalNotesStore {
          sync_status = excluded.sync_status,
          last_op_id = excluded.last_op_id,
          device_id = excluded.device_id`,
-      bindValues: noteBindValues(noteToRow(note)),
     }
   }
 

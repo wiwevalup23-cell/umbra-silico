@@ -87,6 +87,13 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.notes.put(noteToRow(note))
   }
 
+  async putConflict(note: LocalNote, copy: LocalNote) {
+    await this.db.transaction('rw', this.db.notes, async () => {
+      await this.db.notes.put(noteToRow(note))
+      await this.db.notes.add(noteToRow(copy))
+    })
+  }
+
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
     const operation = assertOperation(op)
 

@@ -1149,12 +1149,15 @@ export class DefaultNoteRepository implements NoteRepository {
     const marked = await this.noteWrites.run(noteId, async () => {
       const existing = await this.localStore.getNote(noteId)
       if (!existing || (expected && !matchesSyncDecision(existing, expected))) return false
-      await this.localStore.putNote({ ...existing, syncStatus: 'conflict' })
+      const markedNote = { ...existing, syncStatus: 'conflict' as const }
+      if (remoteChange) {
+        await this.localStore.putConflict(markedNote, this.createConflictCopy(remoteChange, conflict))
+      } else {
+        await this.localStore.putNote(markedNote)
+      }
+      // A failed transaction must leave the live session retryable as well.
       const session = this.unlockedSessions.get(noteId)
       if (session) session.note = { ...session.note, syncStatus: 'conflict' }
-      if (remoteChange) {
-        await this.localStore.putNote(this.createConflictCopy(remoteChange, conflict))
-      }
       return true
     })
     if (!marked) return false

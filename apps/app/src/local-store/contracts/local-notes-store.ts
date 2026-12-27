@@ -34,6 +34,8 @@ export interface LocalNotesStore extends AutomationEventStore {
   searchNoteIds(term: string): Promise<NoteId[]>
   getNote(id: NoteId): Promise<LocalNote | null>
   putNote(note: LocalNote): Promise<void>
+  /** Commit the conflict marker and a new, non-overwriting peer copy together. */
+  putConflict(note: LocalNote, copy: LocalNote): Promise<void>
   putNoteWithOp(note: LocalNote, op: SyncOperation): Promise<void>
   putNoteWithOpReplacingNoteOps(note: LocalNote, op: SyncOperation): Promise<void>
   hardDeleteNote(id: NoteId): Promise<void>
