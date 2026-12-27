@@ -46,7 +46,6 @@ import {
   notePropertiesSchema,
   localNoteSchema,
   noteIdSchema,
-  noteVersionSchema,
   operationIdSchema,
   plaintextLocalNoteSchema,
   toPlaintextListItem,
@@ -607,7 +606,7 @@ export class DefaultNoteRepository implements NoteRepository {
         parsedPatch.parentFolderId !== undefined
           ? parsedPatch.parentFolderId
           : plaintextNote.parentFolderId,
-      preview: createNotePreview(document),
+      preview: parsedPatch.document ? createNotePreview(document) : plaintextNote.preview,
       document,
       properties: parsedPatch.properties ?? plaintextNote.properties,
       updatedAt: this.nextNoteTime(existing),
@@ -1000,28 +999,7 @@ export class DefaultNoteRepository implements NoteRepository {
    * the outbox already stores. Locked snapshots list without title or preview.
    */
   async listNoteVersions(noteId: NoteId): Promise<NoteVersion[]> {
-    const parsedNoteId = noteIdSchema.parse(noteId)
-    const [ops, current] = await Promise.all([
-      this.localStore.listNoteOps(parsedNoteId),
-      this.localStore.getNote(parsedNoteId),
-    ])
-
-    // Older builds could leave an open snapshot behind a locked row.
-    return ops.flatMap((op) => {
-      const snapshot = readOperationSnapshot(op)
-      if (current?.isLocked && !snapshot?.isLocked) return []
-
-      return noteVersionSchema.parse({
-        opId: op.opId,
-        noteId: parsedNoteId,
-        createdAt: op.createdAt,
-        changeType: op.type,
-        title: snapshot?.isLocked === false ? snapshot.title : null,
-        preview: snapshot?.isLocked === false ? snapshot.preview : null,
-        isLocked: snapshot?.isLocked ?? false,
-        isCurrent: current?.lastOpId === op.opId,
-      })
-    })
+    return this.localStore.listVersions(noteIdSchema.parse(noteId))
   }
 
   /**
@@ -1042,8 +1020,7 @@ export class DefaultNoteRepository implements NoteRepository {
   }
 
   private async commitVersionRestore(parsedNoteId: NoteId, opId: string) {
-    const ops = await this.localStore.listNoteOps(parsedNoteId)
-    const op = ops.find((candidate) => candidate.opId === opId)
+    const op = await this.localStore.getNoteOp(parsedNoteId, opId)
 
     if (!op) {
       throw new Error(`Version ${opId} is no longer available for note ${parsedNoteId}.`)
@@ -1491,6 +1468,8 @@ export class DefaultNoteRepository implements NoteRepository {
     if (patch.title !== undefined) {
       return patch.title
     }
+
+    if (nextDocument === existing.document) return existing.title
 
     const wasAutoTitled =
       isUntitled(existing.title) ||

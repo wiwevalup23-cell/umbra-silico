@@ -14,7 +14,7 @@ import {
   localNoteSchema,
   noteListItemSchema,
   parseAutomationEventRecord,
-  parseSyncOperation,
+  type JsonValue,
   syncOperationSchema,
   toLockedListItem,
   toPlaintextListItem,
@@ -298,13 +298,13 @@ export function operationToRow(op: SyncOperation): StoredSyncOperationRow {
 }
 
 export function rowToOperation(row: StoredSyncOperationRow): SyncOperation {
-  return parseSyncOperation({
+  return validateStoredOperation({
     opId: row.opId,
     noteId: row.noteId,
     userId: row.userId,
     deviceId: row.deviceId,
     type: row.type,
-    payload: parseJson(row.payload),
+    payload: parseJson(row.payload) as JsonValue,
     baseRemoteRevision: row.baseRemoteRevision,
     createdAt: row.createdAt,
     attemptCount: row.attemptCount,
@@ -403,6 +403,40 @@ export function rowToAutomationEvent(row: StoredAutomationEventRow): AutomationE
   })
 }
 
+// A large document can contain hundreds of thousands of JSON nodes. Dispatch
+// on their actual shape once, preserving the schema parser for unusual input.
+const envelope = syncOperationSchema.omit({ payload: true })
+const unsupported = Symbol('non-JSON')
+
+function copyJson(value: unknown): JsonValue | typeof unsupported {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+  if (typeof value === 'number') return Number.isFinite(value) ? value : unsupported
+  if (Array.isArray(value)) {
+    const result: JsonValue[] = []
+    for (const item of value) {
+      const child = copyJson(item)
+      if (child === unsupported) return unsupported
+      result.push(child)
+    }
+    return result
+  }
+  if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return unsupported
+  const result: Record<string, JsonValue> = {}
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__') return unsupported
+    const child = copyJson((value as Record<string, unknown>)[key])
+    if (child === unsupported) return unsupported
+    result[key] = child
+  }
+  return result
+}
+
+function validateStoredOperation(op: StoredSyncOperationRow | Record<string, unknown>): SyncOperation {
+  const payload = copyJson(op.payload)
+  if (payload === unsupported) return syncOperationSchema.parse(op)
+  return { ...envelope.parse(op), payload }
+}
+
 export function assertOperation(op: SyncOperation): SyncOperation {
-  return syncOperationSchema.parse(op)
+  return validateStoredOperation(op)
 }
