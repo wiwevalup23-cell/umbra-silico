@@ -21,6 +21,13 @@ export type ChatMessage = {
   content: ChatMessageContent
 }
 
+/** Projection over one immutable chat snapshot. Indexes refer to valid messages only. */
+export type ChatFeed = {
+  readonly length: number
+  readonly otherParticipant: string | null
+  readFrom(start: number): ChatMessage[]
+}
+
 export function createChatDocument(): NoteDocument {
   return {
     schemaVersion: 1,

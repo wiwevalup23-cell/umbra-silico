@@ -43,8 +43,8 @@ export function ChatMessageBubble({
   const [isDeleteConfirming, setIsDeleteConfirming] = useState(false)
   const actionsRef = useRef<HTMLDivElement>(null)
   const time = formatTime(message.createdAt)
-  const plainText = collectPlainText(message.content)
-  const canEdit = isComposerEditableContent(message.content)
+  const plainText = isActionsOpen ? collectPlainText(message.content) : ''
+  const canEdit = isActionsOpen && isComposerEditableContent(message.content)
   const canCopy = plainText.length > 0
 
   useEffect(() => {

@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,6 +17,7 @@ import type {
   NoteId,
   PlaintextLocalNote,
 } from '@/shared/contracts'
+import type { ChatFeed } from '@/shared/contracts/chat'
 import { ImageSourceContext } from '@/ui/document'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import { ChatComposer } from '@/ui/components/chat/ChatComposer'
@@ -27,6 +30,7 @@ import { useTranslation } from '@/ui/i18n/use-translation'
 type Translate = Translator['t']
 
 const visibleMessagesStep = 100
+const MessageBubble = memo(ChatMessageBubble)
 
 const dayLabelFormatter = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
@@ -76,13 +80,12 @@ function groupMessagesByDay(messages: ChatMessage[], now: Date, t: Translate): C
 
   for (const message of messages) {
     const key = formatDayKey(message.createdAt)
-    const label = formatDayLabel(message.createdAt, now, t)
     const existingGroup = groupsByKey.get(key)
 
     if (existingGroup) {
       existingGroup.messages.push(message)
     } else {
-      const group = { key, label, messages: [message] }
+      const group = { key, label: formatDayLabel(message.createdAt, now, t), messages: [message] }
       groupsByKey.set(key, group)
       groups.push(group)
     }
@@ -192,7 +195,7 @@ type ChatShellProps = {
   imageResolver?: ImageSourceResolver | null
   imageSendError?: string | null
   isSendingImages?: boolean
-  messages: ChatMessage[]
+  messages: ChatMessage[] | ChatFeed
   note: PlaintextLocalNote
   onChangeTitle: (noteId: NoteId, title: string) => Promise<unknown>
   onDeleteMessage: (messageId: string) => void
@@ -290,50 +293,58 @@ export function ChatShell({
 
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase()
   const isFiltering = pinnedOnly || normalizedSearchQuery.length > 0
-  const filteredMessages = useMemo(
-    () =>
-      messages.filter((message) => {
-        if (pinnedOnly && !message.pinnedAt) {
-          return false
-        }
-
-        return (
-          normalizedSearchQuery.length === 0 ||
-          collectPlainText(message.content).toLocaleLowerCase().includes(normalizedSearchQuery) ||
-          message.senderName?.toLocaleLowerCase().includes(normalizedSearchQuery) === true
-        )
-      }),
-    [messages, normalizedSearchQuery, pinnedOnly],
-  )
-  const hiddenCount = isFiltering ? 0 : Math.max(0, filteredMessages.length - visibleLimit)
-  const visibleMessages =
-    hiddenCount > 0 ? filteredMessages.slice(hiddenCount) : filteredMessages
-  const allFilteredGroups = useMemo(
-    () => groupMessagesByDay(filteredMessages, new Date(), t),
-    [filteredMessages, t],
-  )
+  // The date picker and filters need the whole history. Normal reading only
+  // requests the visible tail and does not group or format hidden messages.
+  const fullHistory = useMemo(() => {
+    if (!isToolsOpen && !isFiltering) return null
+    return Array.isArray(messages) ? messages : messages.readFrom(0)
+  }, [isFiltering, isToolsOpen, messages])
+  const filteredMessages = useMemo(() => {
+    if (!fullHistory) return []
+    if (!isFiltering) return fullHistory
+    return fullHistory.filter((message) => {
+      if (pinnedOnly && !message.pinnedAt) return false
+      return (
+        normalizedSearchQuery.length === 0 ||
+        collectPlainText(message.content).toLocaleLowerCase().includes(normalizedSearchQuery) ||
+        message.senderName?.toLocaleLowerCase().includes(normalizedSearchQuery) === true
+      )
+    })
+  }, [fullHistory, isFiltering, normalizedSearchQuery, pinnedOnly])
+  const hiddenCount = isFiltering ? 0 : Math.max(0, messages.length - visibleLimit)
+  const visibleMessages = useMemo(() => {
+    if (isFiltering) return filteredMessages
+    return Array.isArray(messages) ? messages.slice(hiddenCount) : messages.readFrom(hiddenCount)
+  }, [filteredMessages, hiddenCount, isFiltering, messages])
   const groups = useMemo(
     () => groupMessagesByDay(visibleMessages, new Date(), t),
     [visibleMessages, t],
   )
+  const allFilteredGroups = useMemo(() => {
+    if (!isToolsOpen) return []
+    if (!hiddenCount) return groups
+    return groupMessagesByDay(filteredMessages, new Date(), t)
+  }, [filteredMessages, groups, hiddenCount, isToolsOpen, t])
   const pinnedCount = useMemo(
-    () => messages.filter((message) => message.pinnedAt).length,
-    [messages],
+    () => fullHistory?.reduce((count, message) => count + Number(!!message.pinnedAt), 0) ?? 0,
+    [fullHistory],
   )
   const otherParticipantName = useMemo(() => {
+    if (!Array.isArray(messages)) return messages.otherParticipant ?? t('chat.interlocutor')
     const counts = new Map<string, number>()
-
     for (const message of messages) {
       if (message.side === 'other' && message.senderName) {
         counts.set(message.senderName, (counts.get(message.senderName) ?? 0) + 1)
       }
     }
-
-    return (
-      [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ??
+    return [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ??
       t('chat.interlocutor')
-    )
   }, [messages, t])
+  const cancelEdit = useCallback(() => setEditingMessageId(null), [])
+  const submitEdit = useCallback((messageId: string, content: ChatMessageContent) => {
+    setEditingMessageId(null)
+    onEditMessage(messageId, content)
+  }, [onEditMessage])
   const composeAuthor = {
     side: composeSide,
     ...(composeSide === 'other' ? { senderName: otherParticipantName } : {}),
@@ -615,24 +626,21 @@ export function ChatShell({
             <section
               className="sn-chat-day"
               id={`sn-chat-day-${group.key}`}
-              key={`${group.key}-${group.messages[0]?.id}`}
+              key={`${note.id}-${group.key}`}
             >
               <div className="sn-chat-day__chip-row">
                 <span className="sn-chat-day__chip">{group.label}</span>
               </div>
               {group.messages.map((message) => (
-                <ChatMessageBubble
+                <MessageBubble
                   isEditing={editingMessageId === message.id}
                   key={message.id}
                   message={message}
-                  onCancelEdit={() => setEditingMessageId(null)}
+                  onCancelEdit={cancelEdit}
                   onDelete={onDeleteMessage}
                   onSetPinned={onSetMessagePinned}
                   onStartEdit={setEditingMessageId}
-                  onSubmitEdit={(messageId, content) => {
-                    setEditingMessageId(null)
-                    onEditMessage(messageId, content)
-                  }}
+                  onSubmitEdit={submitEdit}
                 />
               ))}
             </section>

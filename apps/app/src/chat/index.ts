@@ -1,5 +1,6 @@
 export {
   appendChatMessage,
+  createChatFeed,
   createChatDocumentFromMessages,
   parseChatMessages,
   removeChatMessage,

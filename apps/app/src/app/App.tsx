@@ -625,15 +625,11 @@ export function AppWorkspace() {
                 imageResolver={noteImagesViewModel.resolver}
                 imageSendError={chatImageSender.error}
                 isSendingImages={chatImageSender.isSending}
-                messages={chatViewModel.messages}
+                messages={chatViewModel.feed}
                 note={activeNote}
                 onChangeTitle={activeNoteViewModel.updateTitle}
-                onDeleteMessage={(messageId) => {
-                  void chatViewModel.deleteMessage(messageId)
-                }}
-                onEditMessage={(messageId, content) => {
-                  void chatViewModel.editMessage(messageId, content)
-                }}
+                onDeleteMessage={chatViewModel.deleteMessage}
+                onEditMessage={chatViewModel.editMessage}
                 onDismissImageError={chatImageSender.dismissError}
                 onImportTelegram={() => openOverlay({ kind: 'telegramImport' })}
                 onRequestLock={notesViewModel.openLockModal}
@@ -641,9 +637,7 @@ export function AppWorkspace() {
                 onSendMessage={(content, author) => {
                   void chatViewModel.sendMessage(content, author)
                 }}
-                onSetMessagePinned={(messageId, pinned) => {
-                  void chatViewModel.setMessagePinned(messageId, pinned)
-                }}
+                onSetMessagePinned={chatViewModel.setMessagePinned}
               />
             ) : (
               <EditorShell

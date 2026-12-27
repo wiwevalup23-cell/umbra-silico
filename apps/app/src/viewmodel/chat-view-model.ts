@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import {
   appendChatMessage,
-  parseChatMessages,
+  createChatFeed,
   removeChatMessage,
   setChatMessagePinned,
   updateChatMessage,
@@ -16,6 +16,7 @@ import {
   type NoteDocument,
   type NoteId,
 } from '@/shared/contracts'
+import type { ChatFeed } from '@/shared/contracts/chat'
 import { useNoteRepository } from '@/viewmodel/repository-hooks'
 
 export type ChatImageMessageInput = {
@@ -31,7 +32,8 @@ export type ChatMessageAuthorInput = {
 
 export type ChatViewModel = {
   isChatNote: boolean
-  messages: ChatMessage[]
+  readonly feed: ChatFeed
+  readonly messages: ChatMessage[]
   deleteMessage(messageId: string): Promise<void>
   editMessage(messageId: string, content: ChatMessageContent): Promise<void>
   sendImageMessage(
@@ -63,8 +65,10 @@ export function useChatViewModel(
   const chatNoteId = chatNote?.id ?? null
   const chatDocument = chatNote?.document ?? null
 
-  const messages = useMemo(
-    () => (chatDocument ? parseChatMessages(chatDocument) : []),
+  const feed = useMemo<ChatFeed>(
+    () => chatDocument
+      ? createChatFeed(chatDocument)
+      : { length: 0, otherParticipant: null, readFrom: () => [] },
     [chatDocument],
   )
 
@@ -87,7 +91,8 @@ export function useChatViewModel(
           return
         }
 
-        await updateDocument(noteId, mutate(fresh.document))
+        const next = mutate(fresh.document)
+        if (next !== fresh.document) await updateDocument(noteId, next)
       })
 
       queueRef.current = task.catch(() => undefined)
@@ -161,7 +166,9 @@ export function useChatViewModel(
 
   return {
     isChatNote: chatNote !== null,
-    messages,
+    feed,
+    // Preserve the full-array API for consumers outside the windowed feed.
+    get messages() { return feed.readFrom(0) },
     deleteMessage,
     editMessage,
     sendImageMessage,

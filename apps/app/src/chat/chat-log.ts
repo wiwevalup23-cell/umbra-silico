@@ -2,6 +2,7 @@ import {
   chatLogNodeName,
   chatMessagesPerPage,
   chatMessageNodeName,
+  type ChatFeed,
   type ChatMessage,
   type ChatMessageContent,
   type ChatMessageSide,
@@ -89,75 +90,114 @@ export function createChatDocumentFromMessages(
   }
 }
 
+function isMessage(node: AnyNode): node is DocumentNode {
+  return isDocumentNode(node) && node.type === chatMessageNodeName
+}
+
+function readMessage(node: DocumentNode, pageIndex: number, messageIndex: number): ChatMessage {
+  // Use the original document offsets for malformed or hand-edited legacy nodes.
+  return {
+    id: readStringAttr(node, 'id') ?? `${chatMessageNodeName}-${pageIndex}-${messageIndex}`,
+    createdAt: readStringAttr(node, 'createdAt') ?? '',
+    editedAt: readStringAttr(node, 'editedAt'),
+    pinnedAt: readStringAttr(node, 'pinnedAt'),
+    side: readMessageSide(node),
+    senderName: readStringAttr(node, 'senderName'),
+    content: node.content ?? [],
+  }
+}
+
 export function parseChatMessages(document: NoteDocument): ChatMessage[] {
   const messages: ChatMessage[] = []
-
-  ;(document.content.content ?? []).forEach((log, pageIndex) => {
-    if (!isChatLog(log)) {
-      return
-    }
-
-    ;(log.content ?? []).forEach((node, messageIndex) => {
-      if (!isDocumentNode(node) || node.type !== chatMessageNodeName) {
-        return
-      }
-
-      // Fallbacks keep parsing total: a hand-edited or partially restored node
-      // still shows up in the feed instead of silently disappearing.
-      messages.push({
-        id:
-          readStringAttr(node, 'id') ??
-          `${chatMessageNodeName}-${pageIndex}-${messageIndex}`,
-        createdAt: readStringAttr(node, 'createdAt') ?? '',
-        editedAt: readStringAttr(node, 'editedAt'),
-        pinnedAt: readStringAttr(node, 'pinnedAt'),
-        side: readMessageSide(node),
-        senderName: readStringAttr(node, 'senderName'),
-        content: node.content ?? [],
-      })
+  document.content.content?.forEach((log, pageIndex) => {
+    if (!isChatLog(log)) return
+    log.content?.forEach((node, i) => {
+      if (isMessage(node)) messages.push(readMessage(node, pageIndex, i))
     })
   })
-
   return messages
 }
 
-function mapChatMessages(
+/**
+ * Opening the feed only needs the latest window. Count real message nodes
+ * (including legacy logs with stray blocks), but defer their content, dates
+ * and display fields until visible or explicitly requested by a filter.
+ */
+export function createChatFeed(document: NoteDocument): ChatFeed {
+  const logs: { log: DocumentNode; pageIndex: number; start: number; end: number }[] = []
+  const counts = new Map<string, number>()
+  let length = 0
+  document.content.content?.forEach((log, pageIndex) => {
+    if (!isChatLog(log)) return
+    const start = length
+    for (const node of log.content ?? []) {
+      if (!isMessage(node)) continue
+      length++
+      if (node.attrs?.side !== 'other') continue
+      const name = readStringAttr(node, 'senderName')
+      if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    if (length > start) logs.push({ log, pageIndex, start, end: length })
+  })
+
+  let otherParticipant: string | null = null
+  let high = 0
+  for (const [name, count] of counts) {
+    if (count > high) {
+      high = count
+      otherParticipant = name
+    }
+  }
+
+  // The cache belongs to this snapshot only. When an earlier page is shown,
+  // already visible bubbles keep their object identity and keyboard focus.
+  const cache = new Map<number, ChatMessage>()
+  return {
+    length,
+    otherParticipant,
+    readFrom(start) {
+      const messages: ChatMessage[] = []
+      for (const page of logs) {
+        if (page.end <= start) continue
+        let offset = page.start
+        page.log.content?.forEach((node, i) => {
+          if (!isMessage(node)) return
+          const index = offset++
+          if (index < start) return
+          let message = cache.get(index)
+          if (!message) {
+            message = readMessage(node, page.pageIndex, i)
+            cache.set(index, message)
+          }
+          messages.push(message)
+        })
+      }
+      return messages
+    },
+  }
+}
+
+function changeFirstMessage(
   document: NoteDocument,
   transform: (node: DocumentNode) => DocumentNode | null,
 ): NoteDocument {
-  const rootChildren = document.content.content ?? []
-  let transformed = false
-  const nextChildren = rootChildren.map((node) => {
-    if (!isChatLog(node)) {
-      return node
+  const root = document.content.content ?? []
+  for (const [index, log] of root.entries()) {
+    if (!isChatLog(log) || !log.content) continue
+    for (let i = 0; i < log.content.length; i++) {
+      const child = log.content[i]
+      if (!isMessage(child)) continue
+      const next = transform(child)
+      if (next === child) continue
+      const content = log.content.slice()
+      if (next) content[i] = next
+      else content.splice(i, 1)
+      const pages = root.slice()
+      pages[index] = { ...log, content }
+      return { ...document, content: { ...document.content, content: pages } }
     }
-
-    return {
-      ...node,
-      content: (node.content ?? []).flatMap((child) => {
-        if (
-          transformed ||
-          !isDocumentNode(child) ||
-          child.type !== chatMessageNodeName
-        ) {
-          return [child]
-        }
-
-        const next = transform(child)
-
-        if (next !== child) {
-          transformed = true
-        }
-
-        return next ? [next] : []
-      }),
-    }
-  })
-
-  return {
-    ...document,
-    content: { ...document.content, content: nextChildren },
   }
+  return document
 }
 
 export function appendChatMessage(
@@ -185,9 +225,10 @@ export function appendChatMessage(
   }
 
   const lastLog = rootChildren[lastLogIndex] as DocumentNode
-  const messageCount = (lastLog.content ?? []).filter(
-    (node) => isDocumentNode(node) && node.type === chatMessageNodeName,
-  ).length
+  let messageCount = 0
+  for (const node of lastLog.content ?? []) {
+    if (isMessage(node) && ++messageCount >= chatMessagesPerPage) break
+  }
 
   if (messageCount >= chatMessagesPerPage) {
     const pageCount = rootChildren.filter(isChatLog).length
@@ -226,7 +267,7 @@ export function updateChatMessage(
   messageId: string,
   patch: UpdateChatMessagePatch,
 ): NoteDocument {
-  return mapChatMessages(document, (node) =>
+  return changeFirstMessage(document, (node) =>
     readStringAttr(node, 'id') === messageId
       ? {
           ...node,
@@ -238,7 +279,7 @@ export function updateChatMessage(
 }
 
 export function removeChatMessage(document: NoteDocument, messageId: string): NoteDocument {
-  return mapChatMessages(document, (node) =>
+  return changeFirstMessage(document, (node) =>
     readStringAttr(node, 'id') === messageId ? null : node,
   )
 }
@@ -248,7 +289,7 @@ export function setChatMessagePinned(
   messageId: string,
   pinnedAt: string | null,
 ): NoteDocument {
-  return mapChatMessages(document, (node) => {
+  return changeFirstMessage(document, (node) => {
     if (readStringAttr(node, 'id') !== messageId) {
       return node
     }
