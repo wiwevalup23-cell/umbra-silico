@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import brandEmblemUrl from '../../src-tauri/icons/128x128@2x.png'
 import { useNoteLocation } from '@/viewmodel/note-location-view-model'
 import { AppProviders } from '@/app/providers'
@@ -67,6 +67,12 @@ function LocalizedWorkspace() {
   )
 }
 
+type EditorTransition = {
+  editor: EditorShellApi
+  action: () => void
+  running: boolean
+}
+
 export function AppWorkspace() {
   const { t } = useTranslation()
   const layout = useWorkspaceLayout()
@@ -76,14 +82,10 @@ export function AppWorkspace() {
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [pendingCreatedNoteId, setPendingCreatedNoteId] = useState<NoteId | null>(null)
   const [restoringNoteId, setRestoringNoteId] = useState<NoteId | null>(null)
-  const [pendingTransition, setPendingTransition] = useState<{
-    action: () => void
-    isRetrying: boolean
-  } | null>(null)
+  const [pendingTransition, setPendingTransition] = useState<'failed' | 'retrying' | null>(null)
   const [saveFailureNotice, setSaveFailureNotice] = useState<string | null>(null)
   const creatingNoteRef = useRef(false)
-  const flushingTransitionRef = useRef(false)
-  const pendingTransitionRef = useRef<(() => void) | null>(null)
+  const pendingTransitionRef = useRef<EditorTransition | null>(null)
   const editorApiRef = useRef<EditorShellApi | null>(null)
   // The panel is what actually scrolls, and the editor's block handle has to
   // follow that scroll. Handing it over is the app's job: the editor used to
@@ -149,76 +151,74 @@ export function AppWorkspace() {
     }
   }, [activeNoteViewModel.note?.id, pendingCreatedNoteId])
 
-  const runWithSavedEditor = useCallback((action: () => void) => {
-    const editorApi = editorApiRef.current
+  const clearTransition = useCallback(() => {
+    pendingTransitionRef.current = null
+    setPendingTransition(null)
+  }, [])
 
-    if (!editorApi || !editorApi.hasPendingChanges()) {
+  // A lock or an external selection can replace the editor without waiting
+  // for its write. Neither a pending action nor its dialog may follow it.
+  useLayoutEffect(() => {
+    const transition = pendingTransitionRef.current
+    if (transition && transition.editor !== editorApiRef.current) clearTransition()
+  }, [activeNote?.id, activeNote?.isLocked, chatViewModel.isChatNote, clearTransition, restoringNoteId])
+
+  const flushTransition = useCallback(async (transition: EditorTransition) => {
+    const { editor, action } = transition
+    transition.running = true
+    do {
+      const saved = await editor.flushPendingChanges()
+      if (pendingTransitionRef.current !== transition) return
+      if (editorApiRef.current !== editor) {
+        clearTransition()
+        return
+      }
+      if (!saved) {
+        transition.running = false
+        setPendingTransition('failed')
+        return
+      }
+      // Recheck after the await, in the same turn as the navigation.
+    } while (editor.hasPendingChanges())
+
+    clearTransition()
+    setSaveFailureNotice(null)
+    action()
+  }, [clearTransition])
+
+  const runWithSavedEditor = useCallback((action: () => void) => {
+    if (pendingTransitionRef.current) return
+    const editor = editorApiRef.current
+    if (!editor?.hasPendingChanges()) {
       action()
       return
     }
 
-    if (flushingTransitionRef.current) {
-      return
-    }
-
-    flushingTransitionRef.current = true
-    void editorApi
-      .flushPendingChanges()
-      .then((saved) => {
-        if (saved) {
-          setSaveFailureNotice(null)
-          action()
-        } else {
-          pendingTransitionRef.current = action
-          setPendingTransition({ action, isRetrying: false })
-        }
-      })
-      .finally(() => {
-        flushingTransitionRef.current = false
-      })
-  }, [])
-
-  const handleStayAfterSaveFailure = useCallback(() => {
-    pendingTransitionRef.current = null
-    setPendingTransition(null)
-  }, [])
+    const transition = { editor, action, running: true }
+    pendingTransitionRef.current = transition
+    void flushTransition(transition)
+  }, [flushTransition])
 
   const handleRetryAfterSaveFailure = useCallback(() => {
-    setPendingTransition((current) =>
-      current && !current.isRetrying ? { ...current, isRetrying: true } : current,
-    )
-
-    const editorApi = editorApiRef.current
-
-    if (!editorApi) {
-      pendingTransitionRef.current = null
-      setPendingTransition(null)
+    const transition = pendingTransitionRef.current
+    if (!transition || transition.running) return
+    if (transition.editor !== editorApiRef.current) {
+      clearTransition()
       return
     }
-
-    void editorApi.flushPendingChanges().then((saved) => {
-      if (saved) {
-        const nextAction = pendingTransitionRef.current
-        pendingTransitionRef.current = null
-        setSaveFailureNotice(null)
-        setPendingTransition(null)
-        nextAction?.()
-      } else {
-        setPendingTransition((current) =>
-          current ? { ...current, isRetrying: false } : null,
-        )
-      }
-    })
-  }, [])
+    setPendingTransition('retrying')
+    void flushTransition(transition)
+  }, [clearTransition, flushTransition])
 
   const handleDiscardAfterSaveFailure = useCallback(() => {
-    const nextAction = pendingTransitionRef.current
-    pendingTransitionRef.current = null
-    editorApiRef.current?.discardPendingChanges()
+    const transition = pendingTransitionRef.current
+    if (!transition || transition.running) return
+    clearTransition()
+    if (transition.editor !== editorApiRef.current) return
+    transition.editor.discardPendingChanges()
     setSaveFailureNotice(null)
-    setPendingTransition(null)
-    nextAction?.()
-  }, [])
+    transition.action()
+  }, [clearTransition])
 
   const handleEditorSaveError = useCallback(
     (failure: EditorSaveFailure) => {
@@ -767,10 +767,10 @@ export function AppWorkspace() {
         unsavedPrompt={
           pendingTransition
             ? {
-                isRetrying: pendingTransition.isRetrying,
+                isRetrying: pendingTransition === 'retrying',
                 onDiscard: handleDiscardAfterSaveFailure,
                 onRetry: handleRetryAfterSaveFailure,
-                onStay: handleStayAfterSaveFailure,
+                onStay: clearTransition,
               }
             : null
         }

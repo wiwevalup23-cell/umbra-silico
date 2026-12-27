@@ -40,6 +40,19 @@ export type DebouncedAutosave<TValue> = {
   schedule(value: TValue): void
 }
 
+type DraftQueue = Pick<DebouncedAutosave<unknown>, 'flushNow' | 'hasPending' | 'getStatus'>
+
+/** An idle field may be edited while the other field is still saving. */
+export async function flushEditorDrafts(title: DraftQueue, body: DraftQueue): Promise<boolean> {
+  do {
+    const [titleOk, bodyOk] = await Promise.all([title.flushNow(), body.flushNow()])
+    if (!titleOk || !bodyOk || title.getStatus() === 'error' || body.getStatus() === 'error') {
+      return false
+    }
+  } while (title.hasPending() || body.hasPending())
+  return true
+}
+
 export function createDebouncedAutosave<TValue>({
   delayMs,
   maxRetryDelayMs = defaultMaxRetryDelayMs,

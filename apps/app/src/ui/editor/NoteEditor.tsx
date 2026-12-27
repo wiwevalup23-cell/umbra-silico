@@ -16,7 +16,11 @@ import type { NoteId, PlaintextLocalNote } from '@/shared/contracts/note'
 import { BlockHandle } from './BlockHandle'
 import { NoteTitleField } from './NoteTitleField'
 import { getCurrentTopLevelBlockRange } from './block-actions'
-import { createDebouncedAutosave, type AutosaveStatus } from './debounced-autosave'
+import {
+  createDebouncedAutosave,
+  flushEditorDrafts,
+  type AutosaveStatus,
+} from './debounced-autosave'
 import { mergeAutosaveStatus } from './autosave-status'
 import {
   createDocumentFromEditorDoc,
@@ -250,10 +254,7 @@ export function NoteEditor({
       handleKeyDown(_view, event) {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
           event.preventDefault()
-          void Promise.all([
-            titleAutosaveRef.current.flush(),
-            documentAutosaveRef.current.flush(),
-          ])
+          void flushEditorDrafts(titleAutosaveRef.current, documentAutosaveRef.current)
           return true
         }
 
@@ -432,30 +433,21 @@ export function NoteEditor({
     setMathDraft(null)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editorApiRef) {
       return
     }
 
     editorApiRef.current = {
       discardPendingChanges() {
-        titleAutosaveRef.current.cancel()
-        documentAutosaveRef.current.cancel()
+        titleAutosave.cancel()
+        documentAutosave.cancel()
       },
-      async flushPendingChanges() {
-        const [titleOk, documentOk] = await Promise.all([
-          titleAutosaveRef.current.flushNow(),
-          documentAutosaveRef.current.flushNow(),
-        ])
-        return titleOk && documentOk
+      flushPendingChanges() {
+        return flushEditorDrafts(titleAutosave, documentAutosave)
       },
       hasPendingChanges() {
-        return (
-          titleAutosaveRef.current.hasPending() ||
-          documentAutosaveRef.current.hasPending() ||
-          titleAutosaveRef.current.getStatus() === 'error' ||
-          documentAutosaveRef.current.getStatus() === 'error'
-        )
+        return titleAutosave.hasPending() || documentAutosave.hasPending()
       },
       revealImage(imageId) {
         if (!editor) {
@@ -499,7 +491,7 @@ export function NoteEditor({
     return () => {
       editorApiRef.current = null
     }
-  }, [editor, editorApiRef])
+  }, [documentAutosave, editor, editorApiRef, titleAutosave])
 
   useEffect(() => {
     onChangeDocumentRef.current = onChangeDocument
@@ -672,8 +664,7 @@ export function NoteEditor({
 
   useEffect(() => {
     function flushPendingChanges() {
-      void titleAutosave.flush()
-      void documentAutosave.flush()
+      void flushEditorDrafts(titleAutosave, documentAutosave)
     }
 
     function flushWhenHidden() {
@@ -748,7 +739,7 @@ export function NoteEditor({
                 onKeyDown={(event) => {
                   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
                     event.preventDefault()
-                    void Promise.all([titleAutosave.flush(), documentAutosave.flush()])
+                    void flushEditorDrafts(titleAutosave, documentAutosave)
                     return
                   }
 
@@ -783,7 +774,7 @@ export function NoteEditor({
               aria-busy={autosaveState === 'saving'}
               icon="save"
               onClick={() => {
-                void Promise.all([titleAutosave.flush(), documentAutosave.flush()])
+                void flushEditorDrafts(titleAutosave, documentAutosave)
               }}
               size="small"
               title={t('editor.saveNoteHint')}
@@ -836,7 +827,7 @@ export function NoteEditor({
           <button
             className="sn-tool"
             onClick={() => {
-              void Promise.all([titleAutosave.flush(), documentAutosave.flush()])
+              void flushEditorDrafts(titleAutosave, documentAutosave)
             }}
             type="button"
           >

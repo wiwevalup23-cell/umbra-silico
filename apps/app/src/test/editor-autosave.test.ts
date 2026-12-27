@@ -1,12 +1,62 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDebouncedAutosave,
+  flushEditorDrafts,
   type AutosaveStatus,
 } from '@/ui/editor/debounced-autosave'
 import { mergeAutosaveStatus } from '@/ui/editor/autosave-status'
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('saving the whole editor', () => {
+  it('drains edits made during a retry, even on a second pass across fields', async () => {
+    vi.useFakeTimers()
+    const writes: string[] = []
+    const body = createDebouncedAutosave<string>({
+      delayMs: 800,
+      save(value) {
+        writes.push(value)
+        title.schedule('final title')
+      },
+    })
+    const title = createDebouncedAutosave<string>({
+      delayMs: 800,
+      save(value) {
+        if (!writes.length) {
+          writes.push('failed')
+          throw new Error('disk full')
+        }
+        writes.push(value)
+        if (value === 'retry title') body.schedule('late body')
+      },
+    })
+    title.schedule('retry title')
+    expect(await flushEditorDrafts(title, body)).toBe(false)
+    expect(title.hasPending()).toBe(true)
+    expect(await flushEditorDrafts(title, body)).toBe(true)
+    expect(writes).toEqual(['failed', 'retry title', 'late body', 'final title'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reports a concurrent blur failure without immediately retrying it', async () => {
+    vi.useFakeTimers()
+    let finish!: () => void
+    const saving = new Promise<void>((resolve) => { finish = resolve })
+    const save = vi.fn(async () => { throw new Error('disk full') })
+    const title = createDebouncedAutosave<string>({ delayMs: 800, save })
+    const body = createDebouncedAutosave<string>({ delayMs: 800, save: () => saving })
+    body.schedule('slow body')
+    const leaving = flushEditorDrafts(title, body)
+    title.schedule('late title')
+    await title.flush()
+    finish()
+    expect(await leaving).toBe(false)
+    expect(save).toHaveBeenCalledOnce()
+    expect(title.hasPending()).toBe(true)
+    title.cancel()
+  })
 })
 
 describe('editor debounced autosave', () => {

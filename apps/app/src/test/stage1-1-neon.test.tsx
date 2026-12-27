@@ -264,6 +264,82 @@ describe('workspace writes under StrictMode', () => {
     await waitUntil(() => title()?.value === 'Beta note' || !!container.querySelector('#sn-unsaved-dialog-heading'))
     expect((await repository.getNote(a))?.title).toBe('Edited after restore')
   })
+
+  it.each(['title', 'body'] as const)('protects a late %s through failure and retry', async (late) => {
+    const { repository, a, b, body, title, beta, dialog, retry } =
+      await openWorkspace(late === 'body' ? 'ru' : 'en')
+    const { paused, resume } = pauseWrite()
+    const update = repository.updateNote.bind(repository)
+    const original = await repository.getNote(a)
+    let started = false
+    let fail = true
+    let failures = 0
+    vi.spyOn(repository, 'updateNote').mockImplementation(async (...args) => {
+      const isLate = late === 'title' ? args[1].title !== undefined : !!args[1].document
+      if (!isLate) {
+        started = true
+        await paused
+      } else if (fail) {
+        failures++
+        throw new Error('Synthetic write failure')
+      }
+      return update(...args)
+    })
+    const editTitle = () => setTextareaValue(title(), 'Latest title')
+    const editBody = () => act(() => { body().editor.commands.setContent('<p>Latest body</p>') })
+    if (late === 'title') editBody()
+    else editTitle()
+    act(() => {
+      beta().click()
+      beta().click()
+    })
+    expect(started).toBe(true)
+    if (late === 'title') editTitle()
+    else editBody()
+    await act(async () => { resume(); await paused })
+    await waitUntil(() => Boolean(dialog()) || title()?.value === 'Beta note')
+    expect(failures).toBeGreaterThan(0)
+    expect(useAppUiStore.getState().activeNoteId).toBe(a)
+    expect(dialog()).toBeTruthy()
+    expect(title().value).toBe('Latest title')
+    expect(body().editor.getText()).toBe('Latest body')
+    fail = false
+    act(() => retry().click())
+    await waitUntil(() => title()?.value === 'Beta note')
+    expect(useAppUiStore.getState().activeNoteId).toBe(b)
+    expect(await repository.getNote(a)).toMatchObject({ title: 'Latest title', preview: 'Latest body' })
+    await act(async () => { await repository.markOpSynced(original!.lastOpId!, 1, a) })
+    expect(title().value).toBe('Beta note')
+    expect(dialog()).toBeNull()
+  })
+
+  it('ignores a completed transition when a replacement editor has taken over', async () => {
+    const { repository, title, beta, dialog } = await openWorkspace()
+    const { paused, resume } = pauseWrite()
+    let other!: NoteId
+    await act(async () => { other = await repository.createNote({ title: 'Gamma note' }) })
+    const update = repository.updateNote.bind(repository)
+    let committed = false
+    vi.spyOn(repository, 'updateNote').mockImplementationOnce(async (...args) => {
+      const revision = await update(...args)
+      committed = true
+      await paused
+      return revision
+    })
+    setTextareaValue(title(), 'Saved before replacement')
+    act(() => beta().click())
+    await waitUntil(() => committed)
+    act(() => useAppUiStore.getState().setActiveNote(other))
+    await waitUntil(() => title()?.value === 'Gamma note')
+    setTextareaValue(title(), 'Gamma draft')
+    await act(async () => { resume(); await paused })
+    expect(useAppUiStore.getState().activeNoteId).toBe(other)
+    expect(title().value).toBe('Gamma draft')
+    expect(dialog()).toBeNull()
+    act(() => beta().click())
+    await waitUntil(() => title()?.value === 'Beta note')
+    expect((await repository.getNote(other))?.title).toBe('Gamma draft')
+  })
 })
 
 describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safety', () => {
