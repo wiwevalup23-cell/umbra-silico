@@ -4,6 +4,7 @@ export type {
   NoteBackupData,
   NoteBackupRestoreReport,
   NoteRepository,
+  NoteWriteSession,
 } from './note-repository'
 export type {
   BackupImagePayload,

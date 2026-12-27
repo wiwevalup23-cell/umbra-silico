@@ -11,6 +11,7 @@ import type {
   NoteBackupData,
   NoteBackupRestoreReport,
   NoteRepository,
+  NoteWriteSession,
 } from '@/repository/contracts/note-repository'
 import {
   LiveQueryRegistry,
@@ -549,10 +550,18 @@ export class DefaultNoteRepository implements NoteRepository {
     })
   }
 
-  async updateNote(noteId: NoteId, patch: UpdateNotePatch): Promise<number> {
+  openWriteSession(noteId: NoteId): NoteWriteSession {
+    const token = this.noteWrites.openEditor(noteId)
+    return {
+      update: (patch) => this.updateNote(noteId, patch, token),
+      close: () => this.noteWrites.closeEditor(noteId, token),
+    }
+  }
+
+  async updateNote(noteId: NoteId, patch: UpdateNotePatch, editor?: symbol): Promise<number> {
     const parsedPatch = updateNotePatchSchema.parse(patch)
     const { localRevision, folderTags } = await this.noteWrites.run(noteId, () =>
-      this.commitPatch(noteId, parsedPatch),
+      this.commitPatch(noteId, parsedPatch, editor),
     )
 
     // A handler may itself write this note. Notify only after releasing the writer.
@@ -565,7 +574,8 @@ export class DefaultNoteRepository implements NoteRepository {
     return localRevision
   }
 
-  private async commitPatch(noteId: NoteId, parsedPatch: UpdateNotePatch) {
+  private async commitPatch(noteId: NoteId, parsedPatch: UpdateNotePatch, editor?: symbol) {
+    this.noteWrites.assertCurrentEditor(noteId, editor)
     const existing = await this.requireNote(noteId)
     const plaintextNote = assertPlaintextNote(
       existing.isLocked ? this.requireUnlockedSession(noteId, existing) : existing,
@@ -597,6 +607,8 @@ export class DefaultNoteRepository implements NoteRepository {
     const stored = existing.isLocked
       ? await this.encryptPlaintextNote(updatedNote, existing, opId, 'dirty')
       : updatedNote
+    // A newer mount can take over while the read or encryption is in flight.
+    this.noteWrites.assertCurrentEditor(noteId, editor)
     await this.persistNoteWithOp(stored, this.createOperation('note.update', stored, opId))
     if (existing.isLocked) {
       this.storeUnlockedSession(updatedNote)
@@ -636,7 +648,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
     await this.persistNoteWithOp(note, this.createOperation(type, note, opId))
     if (action === 'delete') {
-      this.unlockedSessions.delete(noteId)
+      this.endEditing(noteId)
     }
   }
 
@@ -644,7 +656,7 @@ export class DefaultNoteRepository implements NoteRepository {
     await this.noteWrites.run(noteId, async () => {
       await this.localStore.hardDeleteNote(noteId)
       // Purge is local only. The server keeps the tombstone from note.delete.
-      this.unlockedSessions.delete(noteId)
+      this.endEditing(noteId)
       this.writesSincePrune.delete(noteId)
     })
     await this.invalidateNote(noteId, ['trash', 'folders'])
@@ -701,7 +713,7 @@ export class DefaultNoteRepository implements NoteRepository {
     }
 
     await this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op)
-    this.unlockedSessions.delete(noteId)
+    this.endEditing(noteId)
 
     return { recoveryKey: resolvedMasterKey.recoveryKey }
   }
@@ -743,6 +755,7 @@ export class DefaultNoteRepository implements NoteRepository {
       userId: this.userId,
     })
     const plaintextNote = await this.decryptEncryptedNote(existing, masterKey)
+    this.noteWrites.closeEditor(noteId)
     return { session: this.storeUnlockedSession(plaintextNote), wasLocked: true }
   }
 
@@ -1079,7 +1092,7 @@ export class DefaultNoteRepository implements NoteRepository {
 
     await this.persistNoteWithOp(restored, restoreOp)
     // The cached plaintext belongs to the revision we just replaced.
-    this.unlockedSessions.delete(parsedNoteId)
+    this.endEditing(parsedNoteId)
   }
 
   countPendingOps() {
@@ -1157,6 +1170,7 @@ export class DefaultNoteRepository implements NoteRepository {
         await this.localStore.putNote(remote)
       }
       this.unlockedSessions.delete(change.noteId)
+      if (remote.isLocked || remote.deletedAt) this.noteWrites.closeEditor(change.noteId)
       return true
     })
     if (applied) await this.invalidateNote(change.noteId, ['trash', 'folders'])
@@ -1185,7 +1199,7 @@ export class DefaultNoteRepository implements NoteRepository {
           }
           const sealed = await this.encryptPlaintextNote(draft, existing, null, 'conflict')
           await this.localStore.putNoteWithOpReplacingNoteOps(sealed, undefined, copy)
-          this.unlockedSessions.delete(noteId)
+          this.endEditing(noteId)
           this.writesSincePrune.delete(noteId)
         } else {
           // Without a local key this remains an explicitly open conflict.
@@ -1266,6 +1280,11 @@ export class DefaultNoteRepository implements NoteRepository {
     })
   }
 
+  private endEditing(noteId: NoteId) {
+    this.unlockedSessions.delete(noteId)
+    this.noteWrites.closeEditor(noteId)
+  }
+
   private getUnlockedSession(
     noteId: NoteId,
   ): { expiresAt: string; note: PlaintextLocalNote } | null {
@@ -1276,7 +1295,7 @@ export class DefaultNoteRepository implements NoteRepository {
     }
 
     if (Date.parse(session.expiresAt) <= Date.parse(this.clock())) {
-      this.unlockedSessions.delete(noteId)
+      this.endEditing(noteId)
       return null
     }
 
@@ -1638,6 +1657,7 @@ export function createUnavailableNoteRepository(): NoteRepository {
     restoreNote: fail,
     setLastServerRevision: fail,
     unlockNoteForSession: fail,
+    openWriteSession: () => ({ update: fail, close: () => undefined }),
     updateNote: fail,
   }
 }

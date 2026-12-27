@@ -42,6 +42,11 @@ export type NoteBackupRestoreReport = {
   notesSkipped: number
 }
 
+export type NoteWriteSession = {
+  update(patch: UpdateNotePatch): Promise<number>
+  close(): void
+}
+
 export interface NoteRepository {
   liveNoteList(query?: NoteListQuery): LiveQuery<NoteListItem[]>
   liveTrashList(): LiveQuery<NoteListItem[]>
@@ -68,6 +73,8 @@ export interface NoteRepository {
    * order of writes can.
    */
   updateNote(noteId: NoteId, patch: UpdateNotePatch): Promise<number>
+  /** One per mounted editor. Capture it before scheduling either field's autosave. */
+  openWriteSession(noteId: NoteId): NoteWriteSession
   deleteNote(noteId: NoteId): Promise<void>
   purgeNote(noteId: NoteId): Promise<void>
   restoreNote(noteId: NoteId): Promise<void>

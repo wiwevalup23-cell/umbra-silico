@@ -400,6 +400,71 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     await engine.stop()
   })
 
+  it('refuses a delayed follow-up from a previous editor after lock and unlock', async () => {
+    const id = await repository.createNote({ title: 'Initial' })
+    const old = repository.openWriteSession(id)
+    const credentials = { masterPassword: 'fixture passphrase' }
+    const committed = await old.update({ title: 'First edit' })
+    expect(committed).toBe(2)
+    let resume!: () => void
+    const paused = new Promise<void>((resolve) => { resume = resolve })
+    const afterReconcile = paused.then(() => old.update({ title: 'Stale follow-up' }))
+    await repository.lockNote(id, credentials)
+    await repository.unlockNoteForSession(id, credentials)
+    const current = repository.openWriteSession(id)
+    expect(await current.update({ title: 'New session' })).toBe(4)
+    resume()
+    await expect(afterReconcile).rejects.toThrow('stale')
+    old.close()
+    expect(await store.getNote(id)).toMatchObject({ isLocked: true, localRevision: 4 })
+    expect(await current.update({ title: 'Same session' })).toBe(5)
+    current.close()
+    await expect(current.update({ title: 'After close' })).rejects.toThrow('stale')
+    expect(await store.listNoteOps(id)).toHaveLength(3)
+  })
+
+  it('checks editor ownership at the head of the queue and after a slow read', async () => {
+    const id = await repository.createNote({ title: 'Original' })
+    const first = repository.openWriteSession(id)
+    const get = store.getNote.bind(store)
+    let entered!: () => void
+    let finish!: () => void
+    const started = new Promise<void>((resolve) => { entered = resolve })
+    const blocked = new Promise<void>((resolve) => { finish = resolve })
+    vi.spyOn(store, 'getNote').mockImplementationOnce(async (key) => {
+      entered()
+      await blocked
+      return get(key)
+    })
+    const running = first.update({ title: 'Stale running' })
+    const queued = first.update({ title: 'Stale queued' })
+    await started
+    const next = repository.openWriteSession(id)
+    finish()
+    await expect(running).rejects.toThrow('stale')
+    await expect(queued).rejects.toThrow('stale')
+    vi.spyOn(store, 'putNoteWithOp').mockRejectedValueOnce(new Error('disk busy'))
+    await expect(next.update({ title: 'Retry' })).rejects.toThrow('disk busy')
+    await expect(next.update({ title: 'Retry' })).resolves.toBe(2)
+    expect(await store.getNote(id)).toMatchObject({ title: 'Retry', localRevision: 2 })
+    next.close()
+  })
+
+  it('revokes an editor on remote lock, but not on an ACK or failed lock', async () => {
+    const { id, lock, create } = await peerLock()
+    const editor = repository.openWriteSession(id)
+    await echo(create, 1)
+    const resume = failNext('cleanup')
+    await expect(echo(lock, 2)).rejects.toThrow('synthetic write failure')
+    resume()
+    await expect(editor.update({ title: 'Still editing' })).resolves.toBe(2)
+    const [edit] = await repository.getPendingOps(1)
+    await repository.markOpSynced(edit.opId, 2, id)
+    expect(await echo(lock, 3)).toBe('applied')
+    await expect(editor.update({ title: 'Stale' })).rejects.toThrow('stale')
+    expect(await repository.getNote(id)).toMatchObject({ isLocked: true, localRevision: 3 })
+  })
+
   it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {
     const id = await repository.createNote({ title: 'Private' })
     await repository.updateNote(id, { title: 'Edited' })

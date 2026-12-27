@@ -100,6 +100,7 @@ function createMockRepository(note: NoteDetail | null = makePlainNote()): NoteRe
     }),
     createNote: vi.fn(async () => noteId),
     deleteFolder: vi.fn(async () => undefined),
+    openWriteSession: vi.fn(() => ({ update: vi.fn(async () => 1), close: vi.fn() })),
     updateNote: vi.fn(async () => 1),
     deleteNote: vi.fn(async () => undefined),
     moveFolder: vi.fn(async () => undefined),
