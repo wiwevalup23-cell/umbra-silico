@@ -48,6 +48,9 @@ export interface LocalNotesStore extends AutomationEventStore {
   enqueueOp(op: SyncOperation): Promise<void>
   /** Count the full pending outbox without materializing note snapshots. */
   countPendingOps(): Promise<number>
+  countFailedOps(): Promise<number>
+  /** Re-open the retry budget only on explicit user request. */
+  retryFailedOps(): Promise<void>
   isOpPending(opId: string): Promise<boolean>
   listPendingOps(limit: number): Promise<SyncOperation[]>
   /** Every retained operation for a note, newest first. */

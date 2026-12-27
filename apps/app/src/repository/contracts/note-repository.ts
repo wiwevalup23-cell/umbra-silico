@@ -86,6 +86,9 @@ export interface NoteRepository {
   restoreNoteVersion(noteId: NoteId, opId: string): Promise<void>
 
   countPendingOps(): Promise<number>
+  countFailedOps(): Promise<number>
+  /** Re-open the retry budget only on explicit user request. */
+  retryFailedOps(): Promise<void>
   isOpPending(noteId: NoteId, opId: string): Promise<boolean>
   getPendingOps(limit: number): Promise<SyncOperation[]>
   getLastServerRevision(): Promise<number>

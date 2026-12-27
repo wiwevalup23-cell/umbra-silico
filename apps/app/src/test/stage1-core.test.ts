@@ -323,6 +323,83 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
     }
   })
 
+  it('keeps failed sends visible across restart and gives each manual retry a bounded budget', async () => {
+    const id = await repository.createNote({ title: 'Retry me' })
+    const [op] = await store.listNoteOps(id)
+    const push = vi.fn<(operation: SyncOperation) => Promise<number>>()
+      .mockRejectedValue(new Error('synthetic send failure'))
+    const engineFor = () => new DefaultSyncEngine({
+      noteRepository: repository,
+      networkState: { getState: () => 'online', subscribe: () => () => undefined },
+      remoteGateway: {
+        pushOperation: push, pullSince: async () => [], subscribeToChanges: () => () => undefined,
+      },
+      sleep: async () => undefined,
+    })
+    const first = engineFor()
+    await first.start()
+    await first.whenSettled()
+    expect(push).toHaveBeenCalledTimes(3)
+    expect(first.getStatus()).toMatchObject({ status: 'error', pendingOperations: 1 })
+    await first.stop()
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...options, localStore: store })
+    const next = engineFor()
+    await next.start()
+    await next.whenSettled()
+    expect(push).toHaveBeenCalledTimes(3)
+    expect(next.getStatus()).toMatchObject({ status: 'error', pendingOperations: 1 })
+    next.requestSync('manual')
+    await next.whenSettled()
+    expect(push).toHaveBeenCalledTimes(6)
+    expect(next.getStatus()).toMatchObject({ status: 'error', pendingOperations: 1 })
+    push.mockResolvedValue(13)
+    next.requestSync('manual')
+    await next.whenSettled()
+    expect(push).toHaveBeenCalledTimes(7)
+    expect(next.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    expect(await store.getNote(id)).toMatchObject({ syncStatus: 'synced', remoteRevision: 13 })
+    expect(await store.listNoteOps(id)).toMatchObject([{ opId: op.opId, status: 'synced' }])
+    await next.stop()
+  })
+
+  it.each(['local', 'remote'])('never retries failed plaintext after a %s lock', async (source) => {
+    const { id, lock } = await peerLock()
+    await repository.updateNote(id, { title: 'Failed edit' })
+    const [edit] = await store.listPendingOps(1)
+    await repository.markOpFailed(edit.opId, 'synthetic send failure')
+    const pushes: SyncOperation[] = []
+    if (source === 'local') {
+      await repository.lockNote(id, { masterPassword: 'local fixture passphrase' })
+      // A pre-fix database can contain old failed plaintext behind ciphertext.
+      await store.enqueueOp({ ...edit, status: 'failed' })
+    }
+    const engine = new DefaultSyncEngine({
+      noteRepository: repository,
+      networkState: { getState: () => 'online', subscribe: () => () => undefined },
+      remoteGateway: {
+        pushOperation: async (op) => { pushes.push(op); return 5 },
+        pullSince: async (since) => source === 'remote' && since < 2 ? [{
+          noteId: id, changedByDeviceId: lock.deviceId, payload: lock.payload, serverRevision: 2,
+        }] : [],
+        subscribeToChanges: () => () => undefined,
+      },
+    })
+    await engine.start()
+    await engine.whenSettled()
+    engine.requestSync('manual')
+    await engine.whenSettled()
+    expect(pushes.map((op) => op.type)).toEqual(source === 'local' ? ['note.lock'] : [])
+    if (source === 'remote') {
+      expect(engine.getStatus().pendingOperations).toBeGreaterThan(0)
+      expect(await store.listAllNotes()).toHaveLength(2)
+    } else {
+      expect(await store.listNoteOps(id)).toHaveLength(1)
+      expect(engine.getStatus()).toMatchObject({ status: 'idle', pendingOperations: 0 })
+    }
+    await engine.stop()
+  })
+
   it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {
     const id = await repository.createNote({ title: 'Private' })
     await repository.updateNote(id, { title: 'Edited' })

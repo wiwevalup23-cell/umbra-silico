@@ -409,6 +409,29 @@ export class SqliteNotesStore implements LocalNotesStore {
     return row.total
   }
 
+  async countFailedOps() {
+    const [row] = await this.db.select<{ total: number }>(
+      'select count(*) as total from note_ops where status = $1', ['failed'],
+    )
+    return row.total
+  }
+
+  async retryFailedOps() {
+    await this.executeTransaction([
+      {
+        query: `delete from note_ops where status = 'failed'
+                and exists (select 1 from notes where id = note_ops.note_id and is_locked = 1)
+                and json_extract(payload, '$.note.isLocked') is not 1`,
+        bindValues: [],
+      },
+      {
+        query: `update note_ops set status = 'pending', attempt_count = 0, last_error = null
+                where status = 'failed'`,
+        bindValues: [],
+      },
+    ])
+  }
+
   async isOpPending(opId: string) {
     const rows = await this.db.select<{ pending: number }>(
       `select 1 as pending from note_ops where op_id = $1 and status = 'pending'

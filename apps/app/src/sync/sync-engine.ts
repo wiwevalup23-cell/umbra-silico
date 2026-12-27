@@ -136,9 +136,10 @@ export class DefaultSyncEngine implements SyncEngine {
     if (!isOnline(this.networkState.getState())) {
       this.offlineRequest = this.refreshOffline()
     } else if (this.syncing) {
-      this.pendingSyncReason = reason
+      // A later background refresh must not consume an explicit retry.
+      if (this.pendingSyncReason !== 'manual') this.pendingSyncReason = reason
     } else {
-      this.onlineRequest = this.runSync()
+      this.onlineRequest = this.runSync(reason)
     }
   }
 
@@ -223,7 +224,7 @@ export class DefaultSyncEngine implements SyncEngine {
       if (generation !== this.generation) return
       if (result === 'conflict') {
         this.setStatus({ lastError: null, status: 'conflict' })
-      } else if (!this.syncing && result === 'applied') {
+      } else if (!this.syncing && result === 'applied' && !this.status.pendingOperations) {
         this.setStatus({ lastError: null, lastSyncedAt: this.clock(), status: 'idle' })
       }
     } catch (error) {
@@ -233,7 +234,30 @@ export class DefaultSyncEngine implements SyncEngine {
     }
   }
 
-  private async runSync(): Promise<void> {
+  private async pullPages(active: () => boolean): Promise<number> {
+    let sinceRevision = await this.noteRepository.getLastServerRevision()
+    let conflicts = 0
+    while (active()) {
+      const page = await pullRemoteChanges({
+        clock: this.clock,
+        limit: this.pullLimit,
+        noteRepository: this.noteRepository,
+        remoteGateway: this.remoteGateway,
+        sinceRevision,
+        shouldContinue: active,
+      })
+      if (!active()) return conflicts
+      conflicts += page.conflicts
+      if (page.changes.length < this.pullLimit) break
+      if (page.nextRevision === null || page.nextRevision <= sinceRevision) {
+        throw new Error('Remote pull made no progress.')
+      }
+      sinceRevision = page.nextRevision
+    }
+    return conflicts
+  }
+
+  private async runSync(reason: SyncReason): Promise<void> {
     const generation = this.generation
     const active = () => this.running && generation === this.generation &&
       isOnline(this.networkState.getState())
@@ -241,7 +265,20 @@ export class DefaultSyncEngine implements SyncEngine {
     this.syncing = true
     this.setStatus({ lastError: null, status: 'syncing' })
     try {
-      let pending = await this.refreshPendingOperations()
+      let conflicts = 0
+      const initial = await this.refreshPendingOperations()
+      let pending = initial.pending
+      if (active() && initial.failed) {
+        // A missed ACK or peer lock can obsolete the failed plaintext. Pull
+        // before retrying it, and never push a later revision past a failure.
+        conflicts = await this.pullPages(active)
+        if (!active()) return
+        if (reason === 'manual') await this.noteRepository.retryFailedOps()
+        if (!active()) return
+        const counts = await this.refreshPendingOperations()
+        if (counts.failed) throw new Error('Unsent operations need a manual retry.')
+        pending = counts.pending
+      }
       while (active() && pending > 0) {
         const batch = await processOutbox({
           limit: this.outboxLimit,
@@ -252,7 +289,7 @@ export class DefaultSyncEngine implements SyncEngine {
           shouldContinue: active,
         })
         if (!active()) return
-        const remaining = await this.refreshPendingOperations()
+        const { pending: remaining } = await this.refreshPendingOperations()
         if (batch.failed.length) throw new Error(`${batch.failed.length} outbox operation(s) failed.`)
         if (remaining > 0 && remaining >= pending) {
           // A concurrent local save schedules another pass and can replace
@@ -264,27 +301,10 @@ export class DefaultSyncEngine implements SyncEngine {
       }
 
       if (!active()) return
-      let sinceRevision = await this.noteRepository.getLastServerRevision()
-      let conflicts = 0
-      while (active()) {
-        const page = await pullRemoteChanges({
-          clock: this.clock,
-          limit: this.pullLimit,
-          noteRepository: this.noteRepository,
-          remoteGateway: this.remoteGateway,
-          sinceRevision,
-          shouldContinue: active,
-        })
-        if (!active()) return
-        conflicts += page.conflicts
-        if (page.changes.length < this.pullLimit) break
-        if (page.nextRevision === null || page.nextRevision <= sinceRevision) {
-          throw new Error('Remote pull made no progress.')
-        }
-        sinceRevision = page.nextRevision
-      }
+      conflicts += await this.pullPages(active)
       if (!active()) return
-      await this.refreshPendingOperations()
+      const final = await this.refreshPendingOperations()
+      if (final.failed) throw new Error('Unsent operations need a manual retry.')
       if (active()) {
         this.setStatus({
           lastError: null,
@@ -307,15 +327,17 @@ export class DefaultSyncEngine implements SyncEngine {
     }
   }
 
-  private async refreshPendingOperations(): Promise<number> {
+  private async refreshPendingOperations() {
     const request = ++this.pendingCountRequest
     try {
-      const pendingOperations = await this.noteRepository.countPendingOps()
-      if (request === this.pendingCountRequest) this.setStatus({ pendingOperations })
-      return pendingOperations
+      const [pending, failed] = await Promise.all([
+        this.noteRepository.countPendingOps(), this.noteRepository.countFailedOps(),
+      ])
+      if (request === this.pendingCountRequest) this.setStatus({ pendingOperations: pending + failed })
+      return { pending, failed }
     } catch (error) {
       if (request === this.pendingCountRequest) throw error
-      return this.status.pendingOperations
+      return { pending: this.status.pendingOperations, failed: 0 }
     }
   }
 

@@ -174,6 +174,8 @@ function createMockRepository() {
       noteId: firstNoteId,
       expiresAt: now,
     })),
+    countFailedOps: vi.fn(async () => 0),
+    retryFailedOps: vi.fn(async () => undefined),
     countPendingOps: vi.fn(async () => 1001),
     getPendingOps: vi.fn(async () => [makeOperation(firstNoteId)]),
     getLastServerRevision: vi.fn(async () => 0),

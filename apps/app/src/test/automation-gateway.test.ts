@@ -112,6 +112,8 @@ function createMockRepository(note: NoteDetail | null = makePlainNote()): NoteRe
       noteId,
       expiresAt: deliveredAt,
     })),
+    countFailedOps: vi.fn(async () => 0),
+    retryFailedOps: vi.fn(async () => undefined),
     countPendingOps: vi.fn(async () => 0),
     getPendingOps: vi.fn(async () => []),
     getLastServerRevision: vi.fn(async () => 0),

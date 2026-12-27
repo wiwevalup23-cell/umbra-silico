@@ -172,6 +172,26 @@ export class DexieNotesStore implements LocalNotesStore {
     return this.db.noteOps.where('status').equals('pending').count()
   }
 
+  countFailedOps() {
+    return this.db.noteOps.where('status').equals('failed').count()
+  }
+
+  async retryFailedOps() {
+    const { notes, noteOps } = this.db
+    await this.db.transaction('rw', notes, noteOps, async () => {
+      const failed = await noteOps.where('status').equals('failed').toArray()
+      for (const row of failed) {
+        const note = await notes.get(row.noteId)
+        // Earlier versions could retain plaintext operations after a remote lock.
+        if (note?.isLocked && JSON.parse(row.payload)?.note?.isLocked !== true) {
+          await noteOps.delete(row.opId)
+        } else {
+          await noteOps.update(row.opId, { status: 'pending', attemptCount: 0, lastError: null })
+        }
+      }
+    })
+  }
+
   async isOpPending(opId: string) {
     const op = await this.db.noteOps.get(opId)
     return op?.status === 'pending' && !(await this.db.syncState.get(`notes:hold:${op.noteId}`))

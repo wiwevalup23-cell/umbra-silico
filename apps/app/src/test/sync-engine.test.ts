@@ -268,6 +268,19 @@ class MemoryNoteRepository implements NoteRepository {
     return this.operations.filter((operation) => operation.status === 'pending').length
   }
 
+  async countFailedOps() {
+    return this.operations.filter((op) => op.status === 'failed').length
+  }
+
+  async retryFailedOps() {
+    for (const op of this.operations) {
+      if (op.status !== 'failed') continue
+      op.status = 'pending'
+      op.attemptCount = 0
+      op.lastError = null
+    }
+  }
+
   async isOpPending(id: NoteId, opId: string) {
     return this.operations.some((op) => op.noteId === id && op.opId === opId && op.status === 'pending')
   }
@@ -513,6 +526,33 @@ describe('DefaultSyncEngine', () => {
     await engine.stop()
   })
 
+  it('retains a manual retry coalesced with a later automatic sync and accepts a missed ACK', async () => {
+    const { engine, gateway, repository, operations } = queueFixture(1)
+    const [op] = operations
+    gateway.pushFailuresRemaining = 3
+    await engine.start()
+    await engine.whenSettled()
+    expect(gateway.pushedOperations).toHaveLength(3)
+    engine.requestSync('outbox-change')
+    engine.requestSync('manual')
+    engine.requestSync('outbox-change')
+    await engine.whenSettled()
+    expect(gateway.pushedOperations).toHaveLength(4)
+    expect(engine.getStatus()).toMatchObject({ pendingOperations: 0, status: 'idle' })
+
+    op.status = 'pending'
+    await repository.markOpFailed(op.opId, 'response lost')
+    const note = (await repository.getNote(op.noteId))!
+    vi.spyOn(gateway, 'pullSince').mockResolvedValueOnce([
+      makeRemoteChange({ ...note, lastOpId: op.opId }, 50),
+    ])
+    engine.requestSync('manual')
+    await engine.whenSettled()
+    expect(gateway.pushedOperations).toHaveLength(4)
+    expect(engine.getStatus()).toMatchObject({ pendingOperations: 0, status: 'idle' })
+    await engine.stop()
+  })
+
   it('halts on a permanent failure and leaves later operations pending', async () => {
     const { engine, gateway, repository } = queueFixture(51)
     gateway.pushFailuresRemaining = 3
@@ -520,7 +560,9 @@ describe('DefaultSyncEngine', () => {
     await waitFor(() => expect(engine.getStatus().status).toBe('error'))
     expect(repository.failedOps).toEqual(['op_0'])
     expect(gateway.pushedOperations).toHaveLength(3)
-    expect(engine.getStatus().pendingOperations).toBe(50)
+    // The failed operation is still unsent, alongside the 50 pending rows.
+    expect(await repository.countPendingOps()).toBe(50)
+    expect(engine.getStatus().pendingOperations).toBe(51)
     expect(gateway.pullRequests).toHaveLength(0)
     await engine.stop()
   })
@@ -578,7 +620,7 @@ describe('DefaultSyncEngine', () => {
     await engine.stop()
   })
 
-  it.each([0, 51, 1001])('reports all %i pending operations without loading a batch', async (size) => {
+  it.each([0, 51, 1001])('reports %i pending operations plus failures without loading a batch', async (size) => {
     const note = makeNote(noteId, 'Draft', 'Test')
     const operations = Array.from({ length: size + 2 }, (_, i) => ({
       ...makeOperation(note),
@@ -595,13 +637,14 @@ describe('DefaultSyncEngine', () => {
       outboxLimit: 50,
     })
     await engine.start()
-    expect(engine.getStatus().pendingOperations).toBe(size)
+    expect(await repository.countPendingOps()).toBe(size)
+    expect(engine.getStatus().pendingOperations).toBe(size + 1)
     operations[0].status = 'pending'
     engine.requestSync('outbox-change')
-    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size + 1))
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size + 2))
     operations[0].status = 'syncing'
     engine.requestSync('manual')
-    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size))
+    await waitFor(() => expect(engine.getStatus().pendingOperations).toBe(size + 1))
     expect(engine.getStatus().status).toBe('offline')
     await engine.stop()
     expect(readBatch).not.toHaveBeenCalled()
