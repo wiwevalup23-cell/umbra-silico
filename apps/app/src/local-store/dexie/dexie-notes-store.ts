@@ -88,9 +88,13 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async putConflict(note: LocalNote, copy: LocalNote) {
-    await this.db.transaction('rw', this.db.notes, async () => {
+    await this.db.transaction('rw', this.db.notes, this.db.syncState, async () => {
       await this.db.notes.put(noteToRow(note))
       await this.db.notes.add(noteToRow(copy))
+      if (!note.isLocked && copy.isLocked) {
+        // Keep the local draft, but never send it over a peer's lock.
+        await this.setSyncState(`notes:hold:${note.id}`, '1')
+      }
     })
   }
 
@@ -103,13 +107,14 @@ export class DexieNotesStore implements LocalNotesStore {
     })
   }
 
-  async putNoteWithOpReplacingNoteOps(note: LocalNote, op: SyncOperation) {
-    const operation = assertOperation(op)
-
-    await this.db.transaction('rw', this.db.notes, this.db.noteOps, async () => {
-      await this.db.notes.put(noteToRow(note))
-      await this.db.noteOps.where('noteId').equals(note.id).delete()
-      await this.db.noteOps.add(operationToRow(operation))
+  async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
+    const { notes, noteOps, syncState } = this.db
+    await this.db.transaction('rw', notes, noteOps, syncState, async () => {
+      await notes.put(noteToRow(note))
+      await noteOps.where('noteId').equals(note.id).delete()
+      await syncState.delete(`notes:hold:${note.id}`)
+      if (op) await noteOps.add(operationToRow(assertOperation(op)))
+      if (copy) await notes.add(noteToRow(copy))
     })
   }
 
@@ -168,7 +173,8 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async isOpPending(opId: string) {
-    return (await this.db.noteOps.get(opId))?.status === 'pending'
+    const op = await this.db.noteOps.get(opId)
+    return op?.status === 'pending' && !(await this.db.syncState.get(`notes:hold:${op.noteId}`))
   }
 
   async listPendingOps(limit: number) {

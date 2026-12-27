@@ -304,6 +304,10 @@ export class SqliteNotesStore implements LocalNotesStore {
     await this.executeTransaction([
       this.noteUpsertStatement(note),
       this.noteInsertStatement(copy),
+      ...(!note.isLocked && copy.isLocked ? [{
+        query: 'insert or replace into sync_state (key, value, updated_at) values ($1, $2, $3)',
+        bindValues: [`notes:hold:${note.id}`, '1', new Date().toISOString()],
+      }] : []),
     ])
   }
 
@@ -314,11 +318,13 @@ export class SqliteNotesStore implements LocalNotesStore {
     ])
   }
 
-  async putNoteWithOpReplacingNoteOps(note: LocalNote, op: SyncOperation) {
+  async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
     await this.executeTransaction([
       this.noteUpsertStatement(note),
       { query: 'delete from note_ops where note_id = $1', bindValues: [note.id] },
-      this.operationInsertStatement(op),
+      { query: 'delete from sync_state where key = $1', bindValues: [`notes:hold:${note.id}`] },
+      ...(op ? [this.operationInsertStatement(op)] : []),
+      ...(copy ? [this.noteInsertStatement(copy)] : []),
     ])
   }
 
@@ -405,7 +411,9 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async isOpPending(opId: string) {
     const rows = await this.db.select<{ pending: number }>(
-      "select 1 as pending from note_ops where op_id = $1 and status = 'pending'", [opId],
+      `select 1 as pending from note_ops where op_id = $1 and status = 'pending'
+       and not exists (select 1 from sync_state where key = 'notes:hold:' || note_ops.note_id)`,
+      [opId],
     )
     return rows.length > 0
   }

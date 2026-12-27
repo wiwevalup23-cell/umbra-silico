@@ -229,6 +229,100 @@ describe.each(['SQLite', 'Dexie'])('%s · note writes and server responses', (ad
       .toEqual(['Local', 'Peer (Conflict copy)'])
   })
 
+  async function peerLock() {
+    const id = await repository.createNote({ title: 'Synthetic private title' })
+    const [create] = await store.listNoteOps(id)
+    await repository.markOpSynced(create.opId, 1, id)
+    const other = new DexieNotesStore({ databaseName: crypto.randomUUID() })
+    try {
+      const peer = new DefaultNoteRepository({ ...options, deviceId: 'peer', localStore: other })
+      await peer.applyRemoteChange({
+        noteId: id, serverRevision: 1, changedByDeviceId: create.deviceId, payload: create.payload,
+      })
+      await peer.lockNote(id, { masterPassword: 'peer fixture passphrase' })
+      const [lock] = await peer.getPendingOps(1)
+      return { id, lock, create }
+    } finally {
+      await other.db.delete()
+    }
+  }
+
+  it('applies a remote lock and erases open snapshots atomically, including on replay', async () => {
+    const { id, create, lock } = await peerLock()
+    const resume = failNext('cleanup')
+    await expect(echo(lock, 2)).rejects.toThrow('synthetic write failure')
+    resume()
+    expect(await repository.getNote(id)).toMatchObject({ isLocked: false, remoteRevision: 1 })
+    expect(await store.listNoteOps(id)).toHaveLength(1)
+    expect(await echo(lock, 2)).toBe('applied')
+    expect(await echo(lock, 2)).toBe('skipped')
+    expect(await echo(create, 1)).toBe('skipped')
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...options, localStore: store })
+    expect(await repository.getNote(id)).toMatchObject({ isLocked: true, remoteRevision: 2 })
+    expect(await store.searchNoteIds('Synthetic private')).toEqual([])
+    expect(await repository.listNoteVersions(id)).toEqual([])
+    expect(await store.listNoteOps(id)).toEqual([])
+    expect(await repository.getPendingOps(10)).toEqual([])
+    expect(JSON.stringify(await repository.readBackupData())).not.toContain('Synthetic private')
+    await expect(repository.restoreNoteVersion(id, create.opId)).rejects.toThrow()
+  })
+
+  it('never lists or restores legacy open history behind a locked note', async () => {
+    const { id, lock, create } = await peerLock()
+    await echo(lock, 2)
+    await store.enqueueOp({ ...create, status: 'synced' })
+    expect(await repository.listNoteVersions(id)).toEqual([])
+    await expect(repository.restoreNoteVersion(id, create.opId)).rejects.toThrow('plaintext')
+    expect(await store.getNote(id)).toMatchObject({ isLocked: true })
+  })
+
+  it('guards an unsent draft against a remote lock until a local key is available', async () => {
+    const { id, lock } = await peerLock()
+    await repository.updateNote(id, { title: 'Unsent draft' })
+    const [draft] = await repository.getPendingOps(1)
+    expect(await echo(lock, 2)).toBe('conflict')
+    expect(await echo(lock, 2)).toBe('skipped')
+    expect(await store.getNote(id)).toMatchObject({ title: 'Unsent draft', syncStatus: 'conflict' })
+    expect((await store.listAllNotes()).filter((n) => n.isLocked)).toHaveLength(1)
+    expect(await repository.isOpPending(id, draft.opId)).toBe(false)
+    store = await reopen()
+    repository = new DefaultNoteRepository({ ...options, localStore: store })
+    await repository.updateNote(id, { title: 'Still local' })
+    const [edit] = await repository.getPendingOps(1)
+    expect(await repository.isOpPending(id, edit.opId)).toBe(false)
+    expect(await echo(lock, 2)).toBe('skipped')
+    expect(await store.listAllNotes()).toHaveLength(2)
+    const credentials = { masterPassword: 'local fixture passphrase' }
+    await repository.lockNote(id, credentials)
+    const [localLock] = await repository.getPendingOps(1)
+    expect(await repository.isOpPending(id, localLock.opId)).toBe(true)
+    expect((await store.listAllNotes()).every((n) => n.isLocked)).toBe(true)
+    expect(JSON.stringify(await store.listNoteOps(id))).not.toContain('Still local')
+    await repository.unlockNoteForSession(id, credentials)
+    await expect(repository.updateNote(id, { title: 'New edit' })).resolves.toBeGreaterThan(3)
+  })
+
+  it('seals the local conflict draft on a remote lock when the vault is open', async () => {
+    const credentials = { masterPassword: 'local fixture passphrase' }
+    const other = await repository.createNote({ title: 'Other' })
+    await repository.lockNote(other, credentials)
+    const { id, lock } = await peerLock()
+    await repository.updateNote(id, { title: 'Secret draft' })
+    expect(await echo(lock, 2)).toBe('conflict')
+    expect(await store.getNote(id)).toMatchObject({ isLocked: true, syncStatus: 'conflict' })
+    expect(await store.listNoteOps(id)).toEqual([])
+    expect(await store.searchNoteIds('Secret draft')).toEqual([])
+    expect(JSON.stringify(await repository.readBackupData())).not.toContain('Secret draft')
+    await repository.unlockNoteForSession(id, credentials)
+    const live = repository.liveNote(id)
+    try {
+      await vi.waitFor(() => expect(live.getSnapshot()?.title).toBe('Secret draft'))
+    } finally {
+      live.dispose()
+    }
+  })
+
   it('drops prefetched plaintext operations when a lock replaces the outbox', async () => {
     const id = await repository.createNote({ title: 'Private' })
     await repository.updateNote(id, { title: 'Edited' })

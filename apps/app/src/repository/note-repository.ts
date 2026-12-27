@@ -1002,8 +1002,10 @@ export class DefaultNoteRepository implements NoteRepository {
       this.localStore.getNote(parsedNoteId),
     ])
 
-    return ops.map((op) => {
+    // Older builds could leave an open snapshot behind a locked row.
+    return ops.flatMap((op) => {
       const snapshot = readOperationSnapshot(op)
+      if (current?.isLocked && !snapshot?.isLocked) return []
 
       return noteVersionSchema.parse({
         opId: op.opId,
@@ -1050,6 +1052,9 @@ export class DefaultNoteRepository implements NoteRepository {
     }
 
     const existing = await this.requireNote(parsedNoteId)
+    if (existing.isLocked && !snapshot.isLocked) {
+      throw new Error('Cannot restore a plaintext version of a locked note.')
+    }
     const restoreOpId = this.createOperationId()
     const now = this.nextNoteTime(existing)
     // Content comes from the snapshot; identity, placement and sync bookkeeping
@@ -1125,14 +1130,24 @@ export class DefaultNoteRepository implements NoteRepository {
     expected?: LocalNote | null,
   ) {
     const applied = await this.noteWrites.run(change.noteId, async () => {
-      if (expected !== undefined &&
-        !matchesSyncDecision(await this.localStore.getNote(change.noteId), expected)) return false
+      const current = await this.localStore.getNote(change.noteId)
+      if (expected !== undefined && !matchesSyncDecision(current, expected)) return false
       // Purge deletes the row but keeps its outbox, including the tombstone.
       // An echo predating a lock may no longer have its own retained op.
       if (expected === null && (await this.localStore.listNoteOpSummaries(change.noteId)).length) {
         return false
       }
-      await this.localStore.putNote(mapRemoteChangeToLocalNote(change))
+      const remote = mapRemoteChangeToLocalNote(change)
+      if (remote.isLocked && !current?.isLocked) {
+        if (current && current.syncStatus !== 'synced') return false
+        await this.localStore.putNoteWithOpReplacingNoteOps({
+          ...remote,
+          localRevision: Math.max(remote.localRevision, (current?.localRevision ?? 0) + 1),
+        })
+        this.writesSincePrune.delete(change.noteId)
+      } else {
+        await this.localStore.putNote(remote)
+      }
       this.unlockedSessions.delete(change.noteId)
       return true
     })
@@ -1151,13 +1166,32 @@ export class DefaultNoteRepository implements NoteRepository {
       if (!existing || (expected && !matchesSyncDecision(existing, expected))) return false
       const markedNote = { ...existing, syncStatus: 'conflict' as const }
       if (remoteChange) {
-        await this.localStore.putConflict(markedNote, this.createConflictCopy(remoteChange, conflict))
+        const copy = this.createConflictCopy(remoteChange, conflict)
+        // Remember delivery independently of the local draft's upload base.
+        // Editing the draft changes its status and must not duplicate the peer copy.
+        if (copy.isLocked) markedNote.remoteRevision = remoteChange.serverRevision
+        if (copy.isLocked && !existing.isLocked && this.keyring.getState(this.userId) === 'unlocked') {
+          const draft = {
+            ...existing, remoteRevision: remoteChange.serverRevision,
+            updatedAt: this.nextNoteTime(existing), localRevision: existing.localRevision + 1,
+          }
+          const sealed = await this.encryptPlaintextNote(draft, existing, null, 'conflict')
+          await this.localStore.putNoteWithOpReplacingNoteOps(sealed, undefined, copy)
+          this.unlockedSessions.delete(noteId)
+          this.writesSincePrune.delete(noteId)
+        } else {
+          // Without a local key this remains an explicitly open conflict.
+          // The store holds all sends for it until the user locks the draft.
+          await this.localStore.putConflict(markedNote, copy)
+        }
       } else {
         await this.localStore.putNote(markedNote)
       }
       // A failed transaction must leave the live session retryable as well.
       const session = this.unlockedSessions.get(noteId)
-      if (session) session.note = { ...session.note, syncStatus: 'conflict' }
+      if (session) {
+        session.note = { ...session.note, remoteRevision: markedNote.remoteRevision, syncStatus: 'conflict' }
+      }
       return true
     })
     if (!marked) return false
@@ -1306,7 +1340,7 @@ export class DefaultNoteRepository implements NoteRepository {
   private async encryptPlaintextNote(
     note: PlaintextLocalNote,
     persistedNote: LocalNote,
-    opId: OperationId,
+    opId: OperationId | null,
     syncStatus: LocalNote['syncStatus'],
     masterKey?: CryptoKey,
   ): Promise<EncryptedLocalNote> {

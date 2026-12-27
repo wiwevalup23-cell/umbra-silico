@@ -59,11 +59,11 @@ export function decideRemoteChange(
 
   // Locking erases earlier plaintext operations. A late echo can no longer
   // be recognised by op ID, and must never recreate a plaintext copy.
-  if (localNote.syncStatus === 'conflict' || (localNote.isLocked && !remoteNote?.isLocked)) {
+  if ((localNote.syncStatus === 'conflict' || localNote.isLocked) && !remoteNote?.isLocked) {
     return { action: 'skip' }
   }
 
-  if (!isLocalDirty(localNote)) {
+  if (localNote.syncStatus !== 'conflict' && !isLocalDirty(localNote)) {
     return { action: 'apply' }
   }
 

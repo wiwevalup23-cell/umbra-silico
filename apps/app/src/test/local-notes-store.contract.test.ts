@@ -388,6 +388,10 @@ class MemorySqlDatabase implements SqlDatabase {
       return { rowsAffected: 1 }
     }
 
+    if (normalized.startsWith('delete from sync_state')) {
+      return { rowsAffected: this.syncState.delete(String(bindValues[0])) ? 1 : 0 }
+    }
+
     if (normalized.startsWith('insert into sync_state')) {
       this.syncState.set(String(bindValues[0]), {
         key: String(bindValues[0]),
