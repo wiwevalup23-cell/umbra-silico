@@ -96,9 +96,20 @@ class MemoryBinaryBlobStore implements BinaryBlobStore {
 
 class MemoryImagesSqlDatabase implements SqlDatabase {
   private images = new Map<string, StoredImageMetaRow>()
+  private stagingKeys = new Set<string>()
 
   async execute(query: string, bindValues: SqlBindValue[] = []): Promise<SqlQueryResult> {
     const normalized = query.trim().toLowerCase()
+
+    if (normalized.startsWith('insert or ignore into sync_state')) {
+      this.stagingKeys.add(String(bindValues[0]))
+      return { rowsAffected: 1 }
+    }
+    if (normalized.startsWith('delete from sync_state')) {
+      const ids = JSON.parse(String(bindValues[0])) as string[]
+      const removed = ids.filter((id) => this.stagingKeys.delete('images:staged:' + id))
+      return { rowsAffected: removed.length }
+    }
 
     if (normalized.startsWith('insert into images')) {
       const row: StoredImageMetaRow = {

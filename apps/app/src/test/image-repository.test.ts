@@ -14,7 +14,6 @@ import {
   type LocalCryptoProfile,
   type LocalImageMeta,
   type LocalNote,
-  type NoteListItem,
   type NoteId,
 } from '@/shared/contracts'
 
@@ -25,6 +24,18 @@ const otherNoteId = noteIdSchema.parse('note_images_repo_other')
 const baseNow = '2026-07-18T12:00:00.000Z'
 
 class MemoryImagesStore implements LocalImagesStore {
+  private readonly notes: Map<NoteId, LocalNote>
+
+  constructor(notes = new Map<NoteId, LocalNote>()) {
+    this.notes = notes
+  }
+
+  async listImageRecoveryEntries() {
+    return [...this.metas.values()].map((meta) => ({
+      meta, ownerLocked: this.notes.get(meta.noteId)?.isLocked ?? null,
+    }))
+  }
+
   readonly metas = new Map<string, LocalImageMeta>()
   readonly blobs = new Map<string, Blob>()
 
@@ -158,7 +169,6 @@ type Harness = {
 async function createHarness(
   options: { withDisplay?: boolean } = {},
 ): Promise<Harness> {
-  const store = new MemoryImagesStore()
   const cryptoService = createCryptoService()
   const keyring = createKeyring(cryptoService)
   const clockNow = { value: baseNow }
@@ -195,6 +205,7 @@ async function createHarness(
     ],
   ])
 
+  const store = new MemoryImagesStore(notes)
   let idCounter = 0
   const repository = new DefaultImageRepository({
     localImagesStore: store,
@@ -205,34 +216,6 @@ async function createHarness(
         profile = nextProfile
       },
       getNote: async (targetNoteId) => notes.get(targetNoteId) ?? null,
-      listNotes: async () =>
-        [...notes.values()]
-          .filter((note) => note.deletedAt === null)
-          .map(
-            (note): NoteListItem => ({
-              id: note.id,
-              title: note.isLocked ? 'Locked note' : note.title,
-              preview: note.isLocked ? '' : note.preview,
-              isLocked: note.isLocked,
-              parentFolderId: note.parentFolderId,
-              updatedAt: note.updatedAt,
-              syncStatus: note.syncStatus,
-            }),
-          ),
-      listDeletedNotes: async () =>
-        [...notes.values()]
-          .filter((note) => note.deletedAt !== null)
-          .map(
-            (note): NoteListItem => ({
-              id: note.id,
-              title: note.isLocked ? 'Locked note' : note.title,
-              preview: note.isLocked ? '' : note.preview,
-              isLocked: note.isLocked,
-              parentFolderId: note.parentFolderId,
-              updatedAt: note.updatedAt,
-              syncStatus: note.syncStatus,
-            }),
-          ),
     },
     cryptoService,
     keyring,
@@ -539,8 +522,6 @@ describe('DefaultImageRepository', () => {
             title: 'Malformed image id',
             userId,
           }),
-        listNotes: async () => [] as NoteListItem[],
-        listDeletedNotes: async () => [] as NoteListItem[],
       },
       userId,
       deviceId,

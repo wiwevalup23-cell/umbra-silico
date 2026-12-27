@@ -1,4 +1,4 @@
-import type { ImageBlobKey, LocalImagesStore } from '@/local-store/contracts'
+import type { ImageBlobKey, ImageRecoveryEntry, LocalImagesStore } from '@/local-store/contracts'
 import { createDexieDatabase, type SiliconDexieDatabase } from '@/local-store/dexie/dexie-db'
 import { imageMetaToRow, rowToImageMeta } from '@/local-store/serialization'
 import type { ImageId, ImageTier, LocalImageMeta, NoteId } from '@/shared/contracts'
@@ -13,6 +13,33 @@ export class DexieImagesStore implements LocalImagesStore {
 
   constructor(options: DexieImagesStoreOptions = {}) {
     this.db = options.database ?? createDexieDatabase(options.databaseName)
+  }
+
+  async listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]> {
+    const { images, notes, imageBlobs } = this.db
+    return this.db.transaction('r', images, notes, imageBlobs, async () => {
+      const rows = await images.toArray()
+      if (!rows.length) return []
+
+      // Fetch keys only. Neither note documents nor binary tiers are cloned.
+      const [owners, locked, keys] = await Promise.all([
+        notes.toCollection().primaryKeys(),
+        notes.where('isLocked').equals(1).primaryKeys(),
+        imageBlobs.toCollection().primaryKeys(),
+      ])
+      const known = new Set(owners)
+      const protectedNotes = new Set(locked)
+      const staged = new Set(keys.filter(([, tier]) => tier.endsWith('.staged')).map(([id]) => id))
+      const entries: ImageRecoveryEntry[] = []
+      for (const row of rows) {
+        const ownerLocked = known.has(row.noteId) ? protectedNotes.has(row.noteId) : null
+        const prepared = !row.isEncrypted && row.encryption !== null
+        if (ownerLocked === null || prepared || staged.has(row.id)) {
+          entries.push({ meta: rowToImageMeta(row), ownerLocked })
+        }
+      }
+      return entries
+    })
   }
 
   async listAllImages() {

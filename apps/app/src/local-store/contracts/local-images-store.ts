@@ -4,7 +4,17 @@ import type { ImageId, ImageTier, LocalImageMeta, NoteId } from '@/shared/contra
 // ciphertext next to the plaintext tier before atomically promoting it.
 export type ImageBlobKey = ImageTier | `${ImageTier}.staged`
 
+export type ImageRecoveryEntry = {
+  meta: LocalImageMeta
+  /** Null means purged. A note in the trash still owns its attachments. */
+  ownerLocked: boolean | null
+}
+
 export interface LocalImagesStore {
+  /** Include interrupted operations, deleted tiers and orphans in one snapshot. */
+  listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]>
+  /** File-backed stores journal staged bytes separately from their metadata. */
+  finishImageStaging?(ids: readonly ImageId[]): Promise<void>
   listAllImages(): Promise<LocalImageMeta[]>
   listNoteImages(noteId: NoteId): Promise<LocalImageMeta[]>
   listAllImagesForNote(noteId: NoteId): Promise<LocalImageMeta[]>

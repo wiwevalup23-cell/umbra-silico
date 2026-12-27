@@ -1,6 +1,7 @@
 import type {
   BinaryBlobStore,
   ImageBlobKey,
+  ImageRecoveryEntry,
   LocalImagesStore,
   StoredImageMetaRow,
 } from '@/local-store/contracts'
@@ -60,6 +61,51 @@ export class SqliteImagesStore implements LocalImagesStore {
   constructor(db: SqlDatabase, blobs: BinaryBlobStore) {
     this.db = db
     this.blobs = blobs
+  }
+
+  async listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]> {
+    // Old builds could crash after publishing the encrypted metadata but
+    // before moving one of the staged files. Seed the journal once. If the
+    // second statement fails, re-seeding is safe and loses no pending work.
+    const migrated = await this.db.select<{ value: string }>(
+      "select value from sync_state where key = 'migrations:image-staging-v1'",
+    )
+    if (!migrated.length) {
+      await this.db.execute(
+        `insert or ignore into sync_state (key, value, updated_at)
+         select 'images:staged:' || id, '1', created_at from images where is_encrypted = 1`,
+      )
+      await this.db.execute(
+        `insert or ignore into sync_state (key, value, updated_at)
+         values ('migrations:image-staging-v1', '1', $1)`,
+        [new Date().toISOString()],
+      )
+    }
+
+    const rows = await this.db.select<StoredImageMetaRow & { ownerLocked: number | null }>(
+      `select ${imageColumns}, owner.ownerLocked
+       from images
+       left join (select id as ownerId, is_locked as ownerLocked from notes) owner
+         on owner.ownerId = images.note_id
+       where owner.ownerId is null
+          or (images.is_encrypted = 0 and images.encryption is not null)
+          or exists (select 1 from sync_state where key = 'images:staged:' || images.id)`,
+    )
+    return rows.map((row) => ({
+      meta: rowToImageMeta(row),
+      ownerLocked: row.ownerLocked === null ? null : row.ownerLocked === 1,
+    }))
+  }
+
+  async finishImageStaging(ids: readonly ImageId[]) {
+    if (!ids.length) return
+    // Bind one JSON array so a large upgrade does not hit SQLite's variable
+    // limit or need a separate IPC call for every previously locked image.
+    await this.db.execute(
+      `delete from sync_state
+       where key in (select 'images:staged:' || value from json_each($1))`,
+      [JSON.stringify(ids)],
+    )
   }
 
   async listAllImages() {
@@ -144,7 +190,7 @@ export class SqliteImagesStore implements LocalImagesStore {
     }
 
     const plainTier = key.endsWith('.staged') ? null : (key as ImageTier)
-    const meta = await this.getImageMeta(id)
+    const meta = plainTier ? await this.getImageMeta(id) : null
     const mimeType =
       !plainTier || !meta || meta.isEncrypted
         ? 'application/octet-stream'
@@ -154,6 +200,14 @@ export class SqliteImagesStore implements LocalImagesStore {
   }
 
   async putImageBlob(id: ImageId, key: ImageBlobKey, blob: Blob) {
+    // Record intent before touching the filesystem. The marker survives
+    // both a metadata flip and a crash between individual tier renames.
+    if (key.endsWith('.staged')) {
+      await this.db.execute(
+        "insert or ignore into sync_state (key, value, updated_at) values ($1, '1', $2)",
+        ['images:staged:' + id, new Date().toISOString()],
+      )
+    }
     const bytes = new Uint8Array(await blob.arrayBuffer())
     await this.blobs.write(blobKey(id, key), bytes)
   }
@@ -190,6 +244,7 @@ export class SqliteImagesStore implements LocalImagesStore {
       await this.blobs.remove(blobKey(id, `${tier}.staged`))
     }
 
+    await this.finishImageStaging([id])
     await this.db.execute('delete from images where id = $1', [id])
   }
 

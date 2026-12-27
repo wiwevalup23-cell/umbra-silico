@@ -42,11 +42,7 @@ export type DefaultImageRepositoryDependencies = {
   imageProcessor: ImageProcessor
   localNotesStore: Pick<
     LocalNotesStore,
-    | 'getCryptoProfile'
-    | 'setCryptoProfile'
-    | 'getNote'
-    | 'listNotes'
-    | 'listDeletedNotes'
+    'getCryptoProfile' | 'setCryptoProfile' | 'getNote'
   >
   cryptoService?: CryptoService
   keyring?: Keyring
@@ -312,7 +308,7 @@ export class DefaultImageRepository implements ImageRepository {
 
     try {
       await this.preparePlaintextImages(parsedNoteId, resolved.masterKey)
-      await this.assertPreparedImagesComplete(parsedNoteId)
+      await this.assertPreparedImagesComplete(await this.store.listAllImagesForNote(parsedNoteId))
     } catch (error) {
       await this.rollbackPreparedNoteImagesLock(parsedNoteId)
       throw error
@@ -323,9 +319,13 @@ export class DefaultImageRepository implements ImageRepository {
 
   async commitPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
-    await this.assertPreparedImagesComplete(parsedNoteId)
     const all = await this.store.listAllImagesForNote(parsedNoteId)
+    await this.commitPreparedImages(all)
+    await this.store.finishImageStaging?.(all.map((meta) => meta.id))
+  }
 
+  private async commitPreparedImages(all: LocalImageMeta[]) {
+    await this.assertPreparedImagesComplete(all)
     for (const meta of all) {
       if (meta.isEncrypted) {
         await this.promoteStagedBlobs(meta)
@@ -350,13 +350,13 @@ export class DefaultImageRepository implements ImageRepository {
 
   async rollbackPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
-    const all = await this.store.listAllImagesForNote(parsedNoteId)
+    const plain = (await this.store.listAllImagesForNote(parsedNoteId)).filter((meta) => !meta.isEncrypted)
+    await this.rollbackPreparedImages(plain)
+    await this.store.finishImageStaging?.(plain.map((meta) => meta.id))
+  }
 
+  private async rollbackPreparedImages(all: LocalImageMeta[]) {
     for (const meta of all) {
-      if (meta.isEncrypted) {
-        continue
-      }
-
       for (const tier of imageTierValues) {
         await this.store.deleteImageBlob(meta.id, `${tier}.staged`)
       }
@@ -461,30 +461,34 @@ export class DefaultImageRepository implements ImageRepository {
   }
 
   async recoverPendingImageOperations(): Promise<void> {
-    const notes = [
-      ...(await this.notesStore.listNotes()),
-      ...(await this.notesStore.listDeletedNotes()),
-    ]
-    const knownNoteIds = new Set(notes.map((note) => note.id))
-
-    for (const note of notes) {
-      if (note.isLocked) {
-        await this.commitPreparedNoteImagesLock(note.id)
+    const pending = new Map<NoteId, LocalImageMeta[]>()
+    const rollback: LocalImageMeta[] = []
+    const orphans: ImageId[] = []
+    const entries = await this.store.listImageRecoveryEntries()
+    for (const { meta, ownerLocked } of entries) {
+      if (ownerLocked === null) {
+        orphans.push(meta.id)
+      } else if (ownerLocked || meta.isEncrypted) {
+        // Keep the validation barrier per note. A missing tier must stop
+        // promotion before the first sibling's metadata changes.
+        const group = pending.get(meta.noteId) ?? []
+        group.push(meta)
+        pending.set(meta.noteId, group)
       } else {
-        await this.rollbackPreparedNoteImagesLock(note.id)
+        rollback.push(meta)
       }
     }
+    for (const group of pending.values()) await this.commitPreparedImages(group)
+    await this.rollbackPreparedImages(rollback)
+    await this.store.finishImageStaging?.(
+      entries.filter((entry) => entry.ownerLocked !== null).map((entry) => entry.meta.id),
+    )
 
-    // A note purge is intentionally committed before filesystem cleanup. If
-    // cleanup was interrupted, this scan makes every remaining image retryable
-    // on the next boot instead of leaving a permanent orphan.
-    for (const meta of await this.store.listAllImages()) {
-      if (!knownNoteIds.has(meta.noteId)) {
-        try {
-          await this.store.hardDeleteImage(meta.id)
-        } catch {
-          // A later boot retries the same still-discoverable metadata row.
-        }
+    for (const id of orphans) {
+      try {
+        await this.store.hardDeleteImage(id)
+      } catch {
+        // The metadata is deleted last, so the next boot can retry cleanup.
       }
     }
   }
@@ -502,9 +506,7 @@ export class DefaultImageRepository implements ImageRepository {
     }
   }
 
-  private async assertPreparedImagesComplete(noteId: NoteId): Promise<void> {
-    const all = await this.store.listAllImagesForNote(noteId)
-
+  private async assertPreparedImagesComplete(all: LocalImageMeta[]): Promise<void> {
     // Preparation runs this before the note lock is published; commit repeats
     // it before flipping image metadata so corruption cannot produce a partial
     // promotion.
