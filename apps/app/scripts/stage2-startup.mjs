@@ -1,6 +1,9 @@
 // Run from apps/app with Node 24. No user data or native desktop profile.
 import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { performance } from 'node:perf_hooks'
+import { stdout } from 'node:process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -27,7 +30,7 @@ const encryption = { version: 1, algorithm: 'AES-GCM-256', payloadNonce: 'sample
 const dir = mkdtempSync(join(tmpdir(), 'umbra-cold-'))
 let requests = 0
 let files = 0
-for (const proto of [IDBObjectStore.prototype, IDBIndex.prototype]) {
+for (const proto of [globalThis.IDBObjectStore.prototype, globalThis.IDBIndex.prototype]) {
   for (const key of ['get', 'getKey', 'getAll', 'getAllKeys', 'openCursor', 'openKeyCursor', 'put', 'add', 'delete', 'count']) {
     const fn = proto[key]
     if (fn) proto[key] = function (...args) {
@@ -88,7 +91,7 @@ async function boot(kind, name) {
 }
 
 async function measure(kind, count, withImages) {
-  const name = 'bench-' + crypto.randomUUID()
+  const name = 'bench-' + randomUUID()
   await boot(kind, name) // Existing schema and one-time migrations, no pending recovery.
   const { notes, images, close } = await connect(kind, name)
   try {
@@ -119,7 +122,7 @@ async function measure(kind, count, withImages) {
     if (!key.endsWith('Ms')) assert.equal(values[0], values.at(-1))
     result[key] = Number(values[2].toFixed(3))
   }
-  process.stdout.write(JSON.stringify(result) + '\n')
+  stdout.write(JSON.stringify(result) + '\n')
 }
 
 try {
