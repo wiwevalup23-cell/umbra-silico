@@ -446,29 +446,43 @@ export class DefaultNoteRepository implements NoteRepository {
   }
 
   async deleteFolder(folderId: FolderId): Promise<void> {
-    const folder = await this.requireFolder(folderId)
-    const now = this.clock()
     const folders = await this.localStore.listFolders()
-    const notes = await this.localStore.listNotes()
+    const folder = folders.find(candidate => candidate.id === folderId)
+    if (!folder) throw new Error(`Folder ${folderId} does not exist.`)
 
-    for (const childFolder of folders.filter(
-      (candidate) => candidate.parentFolderId === folderId,
-    )) {
-      await this.localStore.putFolder({
-        ...childFolder,
+    const notes = await this.localStore.listFolderNotes(folderId)
+    const ids = notes.map(note => note.id)
+    await this.noteWrites.runMany(ids, async () => {
+      const deletedAt = this.clock()
+      const children = folders.filter(child => child.parentFolderId === folderId).map(child => ({
+        ...child,
         parentFolderId: folder.parentFolderId,
-        updatedAt: now,
-        localRevision: childFolder.localRevision + 1,
-        syncStatus: 'dirty',
+        updatedAt: deletedAt,
+        localRevision: child.localRevision + 1,
+        syncStatus: 'dirty' as const,
+      }))
+      const moves = notes.map(note => this.prepareMove(note, folder.parentFolderId))
+      // Both adapters reject a stale snapshot, including a new child or an intervening edit.
+      await this.localStore.deleteFolderBatch({ folder, deletedAt, children, moves })
+      for (const { note, op } of moves) {
+        this.reparentUnlockedSession(note.id, note.parentFolderId, note.updatedAt, note.localRevision, op.opId)
+      }
+    })
+
+    // Event handlers may re-enter the repository. Release all reservations first.
+    await this.liveQueries.invalidate(['folders', 'notes', ...ids.map(id => `note:${id}` as const)])
+    for (const noteId of ids) {
+      await this.emitAutomationEvent({ type: 'note.updated', noteId, changedFields: ['parentFolderId'] })
+    }
+    for (const id of ids) {
+      await this.noteWrites.run(id, async () => {
+        if ((this.writesSincePrune.get(id) ?? 0) + 1 < this.historyPruneEveryWrites) {
+          this.writesSincePrune.set(id, (this.writesSincePrune.get(id) ?? 0) + 1)
+          return
+        }
+        await this.pruneNoteHistory(id, (await this.localStore.getNote(id))?.lastOpId ?? null)
       })
     }
-
-    for (const note of notes.filter((candidate) => candidate.parentFolderId === folderId)) {
-      await this.reparentNote(note.id, folder.parentFolderId)
-    }
-
-    await this.localStore.softDeleteFolder(folderId, now)
-    await this.liveQueries.invalidate(['folders', 'notes'])
   }
 
   moveNoteToFolder(noteId: NoteId, folderId: FolderId | null): Promise<void> {
@@ -503,21 +517,23 @@ export class DefaultNoteRepository implements NoteRepository {
       return false
     }
 
+    const { note, op } = this.prepareMove(existing, folderId)
+    await this.persistNoteWithOp(note, op)
+    this.reparentUnlockedSession(noteId, folderId, note.updatedAt, note.localRevision, op.opId)
+    return true
+  }
+
+  private prepareMove(existing: LocalNote, folderId: FolderId | null) {
     const opId = this.createOperationId()
-    const now = this.nextNoteTime(existing)
-    const reparentedNote: LocalNote = {
+    const note: LocalNote = {
       ...existing,
       parentFolderId: folderId,
-      updatedAt: now,
+      updatedAt: this.nextNoteTime(existing),
       localRevision: existing.localRevision + 1,
       syncStatus: 'dirty',
       lastOpId: opId,
     }
-    const op = this.createOperation('note.update', reparentedNote, opId)
-
-    await this.persistNoteWithOp(reparentedNote, op)
-    this.reparentUnlockedSession(noteId, folderId, now, reparentedNote.localRevision, opId)
-    return true
+    return { note, op: this.createOperation('note.update', note, opId) }
   }
 
   /**
@@ -778,63 +794,38 @@ export class DefaultNoteRepository implements NoteRepository {
    * reported as skipped instead.
    */
   async restoreBackupData(data: NoteBackupData): Promise<NoteBackupRestoreReport> {
-    const report: NoteBackupRestoreReport = {
-      cryptoProfileRestored: false,
-      foldersAdded: 0,
-      foldersSkipped: 0,
-      notesAdded: 0,
-      notesSkipped: 0,
-    }
-
-    // Without the profile, restored locked notes would be undecryptable, so it
-    // is written first — but never over an existing one, which would strand
-    // every note already encrypted on this device.
-    if (data.cryptoProfile && !(await this.localStore.getCryptoProfile(this.userId))) {
-      await this.localStore.setCryptoProfile({
-        ...data.cryptoProfile,
-        userId: this.userId,
-      })
-      report.cryptoProfileRestored = true
-    }
-
-    const existingFolderIds = new Set(
-      (await this.localStore.listFolders()).map((folder) => folder.id),
-    )
+    const existing = await this.localStore.listLibraryIds()
+    const folderIds = new Set(existing.folders)
+    const noteIds = new Set(existing.notes)
+    const folders: LocalFolder[] = []
+    const notes: LocalNote[] = []
+    const cryptoProfile = data.cryptoProfile && !(await this.localStore.getCryptoProfile(this.userId))
+      ? { ...data.cryptoProfile, userId: this.userId }
+      : null
 
     for (const folder of data.folders) {
-      if (existingFolderIds.has(folder.id)) {
-        report.foldersSkipped += 1
-        continue
-      }
-
-      await this.localStore.putFolder({ ...folder, userId: this.userId })
-      report.foldersAdded += 1
+      if (folderIds.has(folder.id)) continue
+      folderIds.add(folder.id)
+      folders.push({ ...folder, userId: this.userId })
     }
-
-    const existingNoteIds = new Set(
-      (await this.localStore.listAllNotes()).map((note) => note.id),
-    )
-
     for (const note of data.notes) {
-      if (existingNoteIds.has(note.id)) {
-        report.notesSkipped += 1
-        continue
-      }
-
-      await this.localStore.putNote({
-        ...note,
-        ...(note.isLocked
-          ? {}
-          : { document: sanitizeNoteDocumentStyles(note.document) }),
-        userId: this.userId,
-        // The restored copy is local-only until sync sees it.
-        syncStatus: 'dirty',
-      } as LocalNote)
-      report.notesAdded += 1
+      if (noteIds.has(note.id)) continue
+      noteIds.add(note.id)
+      const clean = note.isLocked ? note : { ...note, document: sanitizeNoteDocumentStyles(note.document) }
+      notes.push({ ...clean, userId: this.userId, syncStatus: 'dirty' })
     }
 
-    await this.liveQueries.invalidate(['notes', 'trash', 'folders'])
-    return report
+    if (cryptoProfile || folders.length || notes.length) {
+      await this.localStore.insertBackupBatch({ cryptoProfile, folders, notes })
+      await this.liveQueries.invalidate(['notes', 'trash', 'folders', ...notes.map(n => `note:${n.id}` as const)])
+    }
+    return {
+      cryptoProfileRestored: Boolean(cryptoProfile),
+      foldersAdded: folders.length,
+      foldersSkipped: data.folders.length - folders.length,
+      notesAdded: notes.length,
+      notesSkipped: data.notes.length - notes.length,
+    }
   }
 
   /**

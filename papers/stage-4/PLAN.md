@@ -27,6 +27,8 @@ apps/app/src/repository/contracts/*.ts
 apps/app/src/shared/document-text.ts
 apps/app/src/shared/contracts/chat.ts
 apps/app/src/chat/chat-log.ts
+apps/app/src/chat/index.ts
+apps/app/src/app/App.tsx
 apps/app/src/viewmodel/chat-view-model.ts
 apps/app/src/ui/components/chat/*.tsx
 apps/app/src/test/local-notes-store.contract.test.ts

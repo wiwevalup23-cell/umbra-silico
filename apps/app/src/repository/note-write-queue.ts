@@ -23,6 +23,20 @@ export class NoteWriteQueue {
     }
   }
 
+  /** Reserve the entire set before yielding. Overlapping batches cannot deadlock. */
+  async runMany<T>(ids: NoteId[], write: () => Promise<T>): Promise<T> {
+    const previous = [...new Set(ids.map(id => this.tails.get(id)).filter(Boolean))]
+    const current = Promise.allSettled(previous).then(write)
+    for (const id of ids) this.tails.set(id, current)
+    try {
+      return await current
+    } finally {
+      for (const id of ids) {
+        if (this.tails.get(id) === current) this.tails.delete(id)
+      }
+    }
+  }
+
   async run<T>(noteId: NoteId, write: () => Promise<T>): Promise<T> {
     const previous = this.tails.get(noteId) ?? Promise.resolve()
     // A failed save still rejects for its caller, but cannot poison the next save.
