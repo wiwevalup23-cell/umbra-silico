@@ -79,7 +79,7 @@ function formatUpdatedAt(
 export function NoteCard({
   active = false,
   draggable = false,
-  index = 0,
+  index,
   note,
   onDelete,
   onDragStart,
@@ -147,7 +147,7 @@ export function NoteCard({
         setDragging(true)
         onDragStart?.(note.id, event)
       }}
-      style={{ '--sn-note-index': index } as CSSProperties}
+      style={index === undefined ? undefined : { '--sn-note-index': index } as CSSProperties}
     >
       <button
         aria-label={actionLabel}

@@ -1279,6 +1279,13 @@ button {
     border-color 140ms ease;
 }
 
+/* Keep all buttons in tab order. Skip layout of distant card contents in
+   long lists. The menu is a sibling, outside the paint containment. */
+.sn-note-list[data-long-list] .sn-note-card {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 40px;
+}
+
 .sn-note-card:hover {
   background: var(--sn-hover);
 }

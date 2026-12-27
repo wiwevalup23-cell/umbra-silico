@@ -1,4 +1,6 @@
-import { useRef, type DragEvent, type ReactNode } from 'react'
+import {
+  memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type DragEvent, type ReactNode,
+} from 'react'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
 import { NoteCard } from '@/ui/components/notes/NoteCard'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
@@ -32,6 +34,67 @@ type NoteListProps = {
   trashCount?: number
 }
 
+type CardHandlers = Pick<NoteListProps,
+  'onSelectNote' | 'onOpenLockedNote' | 'onDeleteNote' | 'onDragNoteStart' | 'onMoveNote'
+>
+
+// New workspace callbacks must take effect even when every row is unchanged.
+// Update the target at commit time so an abandoned render cannot handle clicks.
+function useCardActions(handlers: CardHandlers) {
+  const latest = useRef(handlers)
+  useLayoutEffect(() => { latest.current = handlers })
+  const canDelete = Boolean(handlers.onDeleteNote)
+  const canDrag = Boolean(handlers.onDragNoteStart)
+  const canMove = Boolean(handlers.onMoveNote)
+
+  return useMemo(() => ({
+    select(note: NoteListItem) {
+      if (note.isLocked) latest.current.onOpenLockedNote(note.id)
+      else latest.current.onSelectNote(note.id)
+    },
+    remove: canDelete ? (id: NoteId) => latest.current.onDeleteNote?.(id) : undefined,
+    move: canMove ? (id: NoteId) => latest.current.onMoveNote?.(id) : undefined,
+    drag: canDrag ? (id: NoteId, event: DragEvent<HTMLDivElement>) =>
+      latest.current.onDragNoteStart?.(id, event) : undefined,
+  }), [canDelete, canDrag, canMove])
+}
+
+function sameValues(a?: string[], b?: string[]) {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  return a.every((item, i) => item === b[i])
+}
+
+function sameItem(a: NoteListItem, b: NoteListItem) {
+  return a === b || (a.id === b.id && a.title === b.title && a.preview === b.preview &&
+    a.updatedAt === b.updatedAt && a.isLocked === b.isLocked && a.kind === b.kind &&
+    a.parentFolderId === b.parentFolderId && a.syncStatus === b.syncStatus &&
+    a.propertyStatus === b.propertyStatus && sameValues(a.propertyMarkers, b.propertyMarkers) &&
+    sameValues(a.tags, b.tags))
+}
+
+type RowProps = {
+  actions: ReturnType<typeof useCardActions>
+  active: boolean
+  day: string
+  note: NoteListItem
+}
+
+const CardRow = memo(function CardRow({ actions, active, note }: RowProps) {
+  return (
+    <NoteCard
+      active={active}
+      draggable={Boolean(actions.drag)}
+      note={note}
+      onDelete={actions.remove}
+      onDragStart={actions.drag}
+      onMove={actions.move}
+      onSelect={() => actions.select(note)}
+    />
+  )
+}, (a, b) => a.active === b.active && a.day === b.day && a.actions === b.actions &&
+  sameItem(a.note, b.note))
+
 export function NoteList({
   activeNoteId,
   activeNoteTitle,
@@ -58,6 +121,15 @@ export function NoteList({
 }: NoteListProps) {
   const { plural, t } = useTranslation()
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const actions = useCardActions({
+    onSelectNote, onOpenLockedNote, onDeleteNote, onMoveNote, onDragNoteStart,
+  })
+  const day = new Date().toDateString()
+  const rows = useMemo(() => notes.map((note, index) => (
+    <li key={note.id} style={{ '--sn-note-index': index } as CSSProperties}>
+      <CardRow actions={actions} active={note.id === activeNoteId} day={day} note={note} />
+    </li>
+  )), [actions, activeNoteId, day, notes])
   const hasSearch = Boolean(searchQuery.trim())
   const activeNoteHidden = hasSearch && !isSearchPending && activeNoteId !== null
     && activeNoteTitle !== undefined && !notes.some((note) => note.id === activeNoteId)
@@ -172,27 +244,8 @@ export function NoteList({
         </div>
       ) : null}
 
-      <ul aria-busy={isSearchPending} className="sn-note-list">
-        {notes.map((note, index) => (
-          <li key={note.id}>
-            <NoteCard
-              active={note.id === activeNoteId}
-              draggable={Boolean(onDragNoteStart)}
-              index={index}
-              note={note}
-              onDelete={onDeleteNote}
-              onDragStart={onDragNoteStart}
-              onMove={onMoveNote}
-              onSelect={() => {
-                if (note.isLocked) {
-                  onOpenLockedNote(note.id)
-                } else {
-                  onSelectNote(note.id)
-                }
-              }}
-            />
-          </li>
-        ))}
+      <ul aria-busy={isSearchPending} className="sn-note-list" data-long-list={notes.length >= 100 || undefined}>
+        {rows}
       </ul>
 
       <footer className="sn-library-footer">

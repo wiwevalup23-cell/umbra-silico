@@ -88,3 +88,20 @@ it('uses the latest handlers and displays changed markers, lock state and title 
   act(() => card.click())
   expect(unlock).toHaveBeenCalledWith(notes[0].id)
 })
+
+it('reorders keyed rows without repainting their contents or changing the menu target', () => {
+  const { render, host } = setup()
+  render()
+  const initial = host.querySelectorAll<HTMLButtonElement>('.sn-note-card')[4]
+  const reordered = structuredClone(notes)
+  reordered.unshift(...reordered.splice(4, 1))
+  const remove = vi.fn()
+  expect(render({ notes: reordered, onDeleteNote: remove })).toBe(0)
+  expect(host.querySelector('.sn-note-card')).toBe(initial)
+  act(() => host.querySelector<HTMLButtonElement>('.sn-note-card__actions-trigger')!.click())
+  act(() => host.querySelector<HTMLButtonElement>('.sn-note-card__menu-danger')!.click())
+  expect(remove).toHaveBeenCalledWith(notes[4].id)
+  render({ notes: reordered, onDeleteNote: undefined, onDragNoteStart: undefined })
+  expect(host.querySelector('.sn-note-card__actions-trigger')).toBeNull()
+  expect(host.querySelector('.sn-note-card-wrap')?.getAttribute('draggable')).toBe('false')
+})

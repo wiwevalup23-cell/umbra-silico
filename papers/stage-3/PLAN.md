@@ -31,6 +31,7 @@ apps/app/src/viewmodel/notes-view-model.ts
 apps/app/src/viewmodel/index.ts
 apps/app/src/ui/components/notes/NoteList.tsx
 apps/app/src/ui/components/notes/NoteCard.tsx
+apps/app/src/ui/styles/silicon-nostalgia.css
 apps/app/src/test/stage3-subscriptions.test.tsx
 apps/app/src/test/stage3-list.test.tsx
 ```

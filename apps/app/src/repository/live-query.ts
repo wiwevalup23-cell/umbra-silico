@@ -1,3 +1,4 @@
+import type { NoteListItem } from '@/shared/contracts'
 import type { LiveQuery, Unsubscribe } from '@/repository/contracts'
 
 /**
@@ -95,7 +96,6 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
 
     const version = ++this.refreshVersion
     const nextSnapshot = await this.loadSnapshot()
-    const nextSignature = this.signature(nextSnapshot)
 
     // A dispose that landed while the snapshot was loading has to win,
     // otherwise a released query would still notify listeners it dropped.
@@ -103,6 +103,7 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
       return
     }
 
+    const nextSignature = this.signature(nextSnapshot)
     const wasLoading = this.isLoading
     this.isLoading = false
     if (nextSignature !== this.snapshotSignature) {
@@ -162,29 +163,8 @@ export class LiveQueryRegistry {
   }
 }
 
-/** Cheap, collision-free signature for a note list rendered by the UI. */
-export function noteListSignature(
-  items: ReadonlyArray<{
-    id: string
-    isLocked: boolean
-    parentFolderId: string | null
-    preview: string
-    propertyStatus?: string
-    syncStatus: string
-    tags?: string[]
-    title: string
-    updatedAt: string
-  }>,
-): string {
-  let signature = `${items.length}`
-
-  for (const item of items) {
-    signature += `\u0000${item.id}\u0001${item.updatedAt}\u0001${item.syncStatus}\u0001${
-      item.isLocked ? 1 : 0
-    }\u0001${item.parentFolderId ?? ''}\u0001${item.title}\u0001${item.preview}\u0001${
-      item.propertyStatus ?? ''
-    }\u0001${item.tags?.join('\u0002') ?? ''}`
-  }
-
-  return signature
+// The projection contains metadata only. Structured encoding preserves
+// separators typed into titles, and includes kind and markers on equal clocks.
+export function noteListSignature(items: readonly NoteListItem[]): string {
+  return JSON.stringify(items)
 }

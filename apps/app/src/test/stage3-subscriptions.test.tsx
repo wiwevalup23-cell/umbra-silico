@@ -113,3 +113,24 @@ it('keeps one workspace list, adding a global query only while a filtered switch
   counts.push(await listReads())
   expect(counts).toEqual([1, 1, 1, 2, 1, 0])
 })
+
+it('skips signatures of results that lost ownership before they arrived', async () => {
+  const reads: Array<(value: string[]) => void> = []
+  const signature = vi.fn((value: string[]) => JSON.stringify(value))
+  const query = new StoreBackedLiveQuery<string[]>({
+    tags: ['notes'], initialSnapshot: [], signature,
+    loadSnapshot: () => new Promise((resolve) => { reads.push(resolve) }),
+  })
+  const newer = query.refresh()
+  reads[1](['current'])
+  await newer
+  signature.mockClear()
+  reads[0](['stale'])
+  await Promise.resolve()
+  const pending = query.refresh()
+  query.dispose()
+  reads[2](['disposed'])
+  await pending
+  expect(signature).not.toHaveBeenCalled()
+  expect(query.getSnapshot()).toEqual(['current'])
+})
