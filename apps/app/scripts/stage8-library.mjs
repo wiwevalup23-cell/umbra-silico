@@ -85,6 +85,14 @@ async function run(kind, scenario, size, round) {
         list.dispose()
         tree.dispose()
       } else {
+        const found = await timed('liveSearch', async () => {
+          const q = repo.liveNoteList({search:'МЕТКА 0'})
+          try {
+            if (q.getIsLoading()) await new Promise(resolve => q.subscribe(resolve))
+            return q.getSnapshot()
+          } finally { q.dispose() }
+        })
+        assert.equal(found.length, 1)
         assert.equal((await timed('list',()=>store.listNotes())).length,size)
         assert.equal((await timed('search',()=>store.searchNoteIds('МЕТКА 0'))).length,1)
         assert.equal((await timed('bodySearch',()=>store.searchNoteIds('ЧесКИЙ Абз'))).length,size)
@@ -93,6 +101,18 @@ async function run(kind, scenario, size, round) {
       const chat = scenario==='chat'
       const document = chat ? createChatDocumentFromMessages(Array.from({length:size},(_,i)=>message(i))) : body(size)
       const id=await timed('create',()=>repo.createNote({document}))
+      if (chat) {
+        const view = await timed('openTail', async () => {
+          const q = repo.liveWorkspaceNote?.(id) ?? repo.liveNote(id)
+          try {
+            if (q.getIsLoading()) await new Promise(resolve => q.subscribe(resolve))
+            return q.getSnapshot()
+          } finally { q.dispose() }
+        })
+        stats.openMessages = view.document.content.content.reduce((n,page)=>n+page.content.length,0)
+        assert.equal(view.document.content.content.at(-1).content.at(-1).attrs.id,'m'+(size-1))
+        assert.equal(stats.openMessages,repo.liveWorkspaceNote ? 100 : size)
+      }
       const next=chat ? appendChatMessage(document,message(size)) : body(size+1)
       await timed('edit',()=>repo.updateNote(id,{document:next}))
       await timed('title',()=>repo.updateNote(id,{title:'changed'}))
