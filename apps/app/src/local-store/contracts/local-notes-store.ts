@@ -51,7 +51,7 @@ export interface LocalNotesStore extends AutomationEventStore {
   readChatPage(id: NoteId, index: number): Promise<DocumentNode | null>
   /** Whole notes including deleted ones; used for backups, not for lists. */
   listAllNotes(): Promise<LocalNote[]>
-  listNotes(): Promise<NoteListItem[]>
+  listNotes(ids?: readonly NoteId[]): Promise<NoteListItem[]>
   listDeletedNotes(): Promise<NoteListItem[]>
   /**
    * Ids of live notes whose title, body or tags contain `term`. Searching in

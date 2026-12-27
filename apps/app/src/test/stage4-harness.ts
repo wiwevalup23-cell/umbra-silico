@@ -1,13 +1,14 @@
 /// <reference types="node" />
 import 'fake-indexeddb/auto'
 import { DatabaseSync } from 'node:sqlite'
+import { userIdSchema, deviceIdSchema } from '@/shared/contracts'
 import type { SqlBindValue, SqlDatabase } from '@/local-store/sqlite/sqlite-driver'
 import { initializeSqliteNotesStore, SqliteNotesStore } from '@/local-store/sqlite/sqlite-notes-store'
 import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import type { LocalNotesStore } from '@/local-store/contracts'
 
 export const engines = ['SQLite', 'Dexie'] as const
-export const identity = { userId: 'test', deviceId: 'device' }
+export const identity = { userId: userIdSchema.parse('test'), deviceId: deviceIdSchema.parse('device') }
 
 export async function openLibrary(engine: typeof engines[number]): Promise<{
   store: LocalNotesStore
@@ -19,7 +20,7 @@ export async function openLibrary(engine: typeof engines[number]): Promise<{
     return {
       store,
       failInsertion(id) {
-        store.db.notes.hook('creating', (key, row) => {
+        store.db.notes.hook('creating', (_key, row) => {
           if (row.id === id) throw new Error('simulated failure')
         })
       },

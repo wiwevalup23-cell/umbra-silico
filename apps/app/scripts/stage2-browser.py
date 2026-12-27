@@ -54,18 +54,22 @@ seed = """async count => {
         req.onerror = () => reject(req.error)
     })
     await new Promise((resolve, reject) => {
-        const tx = db.transaction(['notes','noteOps'], 'readwrite')
+        const tx = db.transaction(['notes','noteOps','noteList','noteSearch','opHistory'], 'readwrite')
         const notes = tx.objectStore('notes')
         const read = notes.getAll()
         read.onsuccess = () => {
             if (read.result.length !== 1) return tx.abort()
             const template = read.result[0]
             notes.clear()
-            tx.objectStore('noteOps').clear()
+            for (const name of ['noteOps','noteList','noteSearch','opHistory']) tx.objectStore(name).clear()
             for (let i=0; i<count; ++i) {
                 const time = new Date(1700000000000 + i).toISOString()
-                notes.add({...template, id:'bench_'+i, title:'Synthetic note '+i,
-                    createdAt:time, updatedAt:time, syncStatus:'synced', lastOpId:null})
+                const row = {...template, id:'bench_'+i, title:'Synthetic note '+i,
+                    createdAt:time, updatedAt:time, syncStatus:'synced', lastOpId:null}
+                notes.add(row)
+                const {document, searchText, encryption, encryptedPayload, ...meta} = row
+                tx.objectStore('noteList').add(meta)
+                tx.objectStore('noteSearch').add({id: row.id, fields: [row.title.toLocaleLowerCase()]})
             }
         }
         tx.oncomplete = resolve

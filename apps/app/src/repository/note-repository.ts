@@ -254,12 +254,7 @@ export class DefaultNoteRepository implements NoteRepository {
     return this.registerLiveQuery(
       new StoreBackedLiveQuery<NoteListItem[]>({
         initialSnapshot: [],
-        loadSnapshot: async () =>
-          this.filterNoteList(
-            await this.getVisibleNoteList(),
-            query,
-            await this.localStore.listFolders(),
-          ),
+        loadSnapshot: () => this.loadNoteList(query),
         onDispose: (disposed) => this.liveQueries.unregister(disposed),
         onRetain: (retained) => this.liveQueries.register(retained),
         signature: noteListSignature,
@@ -1230,13 +1225,31 @@ export class DefaultNoteRepository implements NoteRepository {
     return this.getUnlockedSession(noteId)?.note ?? note
   }
 
-  private async getVisibleNoteList(): Promise<NoteListItem[]> {
-    const notes = await this.localStore.listNotes()
-
-    return notes.map((note) => {
-      const session = this.getUnlockedSession(note.id)
-      return session ? toPlaintextListItem(session.note) : note
-    })
+  private async loadNoteList(query: NoteListQuery): Promise<NoteListItem[]> {
+    const term = query.search?.trim()
+    let matching: NoteId[] | undefined
+    if (term) {
+      const ids = new Set(await this.localStore.searchNoteIds(term))
+      // Unlocked plaintext stays in memory. Recheck lock state after the read.
+      for (const id of this.matchUnlockedSessions(term)) ids.add(id)
+      if (!ids.size) return []
+      matching = [...ids]
+    }
+    const rows = await this.localStore.listNotes(matching)
+    const folders = query.folderId === null
+      ? new Set((await this.localStore.listFolders()).map(folder => folder.id))
+      : null
+    const result: NoteListItem[] = []
+    for (const row of rows) {
+      const session = this.getUnlockedSession(row.id)
+      if (term && row.isLocked && !session) continue
+      const item = session ? toPlaintextListItem(session.note) : row
+      if (query.folderId === undefined || item.parentFolderId === query.folderId ||
+        (folders && item.parentFolderId !== null && !folders.has(item.parentFolderId))) {
+        result.push(item)
+      }
+    }
+    return result
   }
 
   private async getVisibleTrashList(): Promise<NoteListItem[]> {
@@ -1388,41 +1401,6 @@ export class DefaultNoteRepository implements NoteRepository {
       encryptedPayload: null,
       encryption: null,
     })
-  }
-
-  private async filterNoteList(
-    notes: NoteListItem[],
-    query: NoteListQuery,
-    folders: LocalFolder[],
-  ): Promise<NoteListItem[]> {
-    let filteredNotes = notes
-
-    if (query.folderId !== undefined) {
-      const knownFolderIds = new Set(folders.map((folder) => folder.id))
-      filteredNotes = filteredNotes.filter(
-        (note) =>
-          note.parentFolderId === query.folderId ||
-          (query.folderId === null &&
-            note.parentFolderId !== null &&
-            !knownFolderIds.has(note.parentFolderId)),
-      )
-    }
-
-    const search = query.search?.trim()
-
-    if (!search) {
-      return filteredNotes
-    }
-
-    // The store matches whole note bodies; the session set covers notes that
-    // are only readable in memory right now, whose stored row is ciphertext.
-    const matched = new Set<NoteId>(await this.localStore.searchNoteIds(search))
-
-    for (const noteId of this.matchUnlockedSessions(search)) {
-      matched.add(noteId)
-    }
-
-    return filteredNotes.filter((note) => matched.has(note.id))
   }
 
   /** Ids of unlocked-session notes matching `search`, using in-memory plaintext. */
