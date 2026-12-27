@@ -149,12 +149,20 @@ function auditBuildDir(rootDir, basePath = '/') {
     ...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/g),
   ].map((m) => stripBase(m[1]))
 
+  const browserAdapter = entries.find(({ url }) => url.startsWith('assets/browser-stores-'))
+  const desktopAdapter = entries.find(({ url }) => url.startsWith('assets/tauri-stores-'))
+  if (!browserAdapter || desktopAdapter) {
+    throw new Error('Browser precache must include Dexie and exclude the desktop adapter')
+  }
   const staticJs = new Set()
   for (const ref of [...entryScripts, ...preloads]) {
     collectStaticJsImports(rootDir, ref, staticJs)
   }
   for (const jsFile of staticJs) {
     const text = fs.readFileSync(path.join(rootDir, jsFile), 'utf8')
+    if (/DexieError|execute_sqlite_transaction|plugin:fs\|/.test(text)) {
+      throw new Error('Storage adapter in initial JS graph: ' + jsFile)
+    }
     if (/TextStyleKit|getStyleProperty|tiptap-prosemirror|prosemirror/i.test(text)) {
       throw new Error(`Initial static JS chunk ${jsFile} contains TipTap/ProseMirror`)
     }
@@ -174,6 +182,10 @@ function auditBuildDir(rootDir, basePath = '/') {
     jpgCount: jpgs.length,
     indexRevision: indexEntry.revision,
     initialStaticJs: [...staticJs].sort(),
+    initialStaticJsBytes: [...staticJs].reduce(
+      (sum, file) => sum + fs.statSync(path.join(rootDir, file)).size, 0,
+    ),
+    browserAdapter: browserAdapter.url,
     initialCss: [...initialCss].sort(),
     navigateFallback: expectedFallback,
   }
@@ -379,6 +391,8 @@ def wait_for_real_precache(page, expected_count, expected_scope_suffix="/"):
                     pwaOfflineReady: document.documentElement.dataset.pwaOfflineReady || null,
                     cachesDetail,
                     precacheCount: precacheUrls.length,
+                    hasBrowserAdapter: precacheUrls.some((u) => u.includes('/assets/browser-stores-')),
+                    hasDesktopAdapter: precacheUrls.some((u) => u.includes('/assets/tauri-stores-')),
                     hasJpgInCache: precacheUrls.some((u) => u.includes('assets/fons/') && u.includes('.jpg')),
                     hasEditorChunkInCache: precacheUrls.some((u) => u.includes('/assets/editor-')),
                     hasChatChunkInCache: precacheUrls.some((u) => u.includes('/assets/chat-')),
@@ -407,6 +421,7 @@ def wait_for_real_precache(page, expected_count, expected_scope_suffix="/"):
         raise RuntimeError(f"Service worker precache did not complete: {info}")
     if not (info["hasJpgInCache"] and info["hasEditorChunkInCache"] and info["hasChatChunkInCache"] and info["hasKatexCssInCache"] and info["hasKatexFontInCache"]):
         raise RuntimeError(f"Missing required offline assets in precache: {info}")
+    assert info["hasBrowserAdapter"] and not info["hasDesktopAdapter"], info
     return info
 
 def check_formula_and_fonts(page, selector):
@@ -440,6 +455,26 @@ def count_katex_rules(page):
         }
         return count;
     }""")
+
+def check_gallery_offline(page, mobile=False):
+    assert page.evaluate("() => !navigator.onLine")
+    if mobile:
+        page.locator(".sn-tab-bar__tab").nth(2).click()
+    elif page.locator(".sn-rail--inspector").is_visible():
+        page.locator(".sn-rail--inspector").click()
+    page.locator(".sn-inspector-tab").nth(1).click()
+    thumb = page.locator(".sn-note-gallery__thumb")
+    thumb.wait_for(state="visible")
+    page.wait_for_function("""() => {
+        const img = document.querySelector('.sn-note-gallery__thumb img');
+        return img?.complete && img.naturalWidth > 0 && img.src.startsWith('blob:');
+    }""")
+    assert thumb.get_attribute("aria-label")
+    thumb.press("Enter")
+    page.wait_for_selector(".sn-image-block--flash.sn-image-block--selected img", timeout=5000)
+    if mobile:
+        assert page.locator(".sn-tab-bar__tab").nth(1).get_attribute("aria-current") == "page"
+    return {"thumbnail": True, "keyboardReveal": True}
 
 def switch_server_to_build2():
     req = urllib.request.Request(
@@ -509,6 +544,7 @@ with sync_playwright() as p:
             timeout=15000,
         )
         editor_offline = check_formula_and_fonts(page, ".ProseMirror .katex")
+        gallery = check_gallery_offline(page)
         # Fetch a precached JPG background while completely offline
         jpg_offline_status = page.evaluate("""async () => {
             const resp = await fetch('/assets/fons/57193110209ccde092dd7e46cb5b5ce7.jpg');
@@ -538,6 +574,7 @@ with sync_playwright() as p:
             "jpgOfflineFetch": jpg_offline_status,
             "chatOffline": chat_offline,
             "noteImageLoadedOffline": True,
+            "gallery": gallery,
         }
         ctx.close()
 
@@ -626,6 +663,8 @@ with sync_playwright() as p:
             page.locator(".ProseMirror").click()
             page.keyboard.type("Mobile $$\\\\alpha + \\\\beta$$ ")
             page.wait_for_selector(".ProseMirror .katex", timeout=10000)
+            page.locator('input[type="file"][accept*="image/png"]').set_input_files(png_path)
+            page.wait_for_selector(".ProseMirror .sn-image-block img", timeout=15000)
             page.fill("#sn-editor-title", "Mobile draft " + loc)
             page.keyboard.press("Control+s")
             # The Notes tab is hidden while editing on a narrow screen.
@@ -639,11 +678,13 @@ with sync_playwright() as p:
             page.wait_for_selector(".ProseMirror .katex", timeout=15000)
             assert page.input_value("#sn-editor-title") == "Mobile draft " + loc
             formula_mobile = check_formula_and_fonts(page, ".ProseMirror .katex")
+            gallery = check_gallery_offline(page, mobile=True)
             assert not console_errors, f"Unexpected narrow page errors ({loc}): {console_errors}"
             narrow_results[loc] = {
                 "tabBarVisible": True,
                 "keyboardQuickSwitcherOk": True,
                 "formulaOffline": formula_mobile,
+                "gallery": gallery,
             }
             ctx.close()
     report["narrowViewportOffline"] = narrow_results

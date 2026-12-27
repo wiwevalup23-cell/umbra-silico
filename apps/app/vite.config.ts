@@ -42,6 +42,9 @@ export default defineConfig({
           '**/node_modules/**/*',
           'sw.js',
           'workbox-*.js',
+          // The desktop WebView ships this chunk locally. Browser clients
+          // must not download it in the background at service-worker install.
+          'assets/tauri-stores-*.js',
           'favicon.svg',
           'manifest.webmanifest',
           'assets/fons/*',

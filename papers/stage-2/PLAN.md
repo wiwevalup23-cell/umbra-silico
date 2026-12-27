@@ -26,6 +26,7 @@ apps/app/src/test/stage2-factory.test.ts
 apps/app/scripts/stage2-startup.mjs
 apps/app/scripts/stage2-browser.py
 apps/app/scripts/stage1-1-pwa.mjs
+apps/app/vite.config.ts
 papers/stage-2/PLAN.md
 papers/stage-2/RESULT.md
 papers/stage-2/check_scope.py
