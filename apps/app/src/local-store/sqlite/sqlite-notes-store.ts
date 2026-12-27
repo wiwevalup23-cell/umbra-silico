@@ -1,4 +1,6 @@
 import type {
+  BackupBatch,
+  FolderDeletion,
   LocalNotesStore,
   NoteAcknowledgement,
   StoredAutomationEventRow,
@@ -29,6 +31,7 @@ import type {
   SqlDatabase,
   SqlStatement,
 } from '@/local-store/sqlite/sqlite-driver'
+import { insertRows, moveChildren } from '@/local-store/sqlite/sqlite-batches'
 import { runSqlStatements } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
@@ -137,6 +140,28 @@ const automationEventColumns = `
   delivered_at as deliveredAt
 `
 
+const noteInsert = `insert into notes (
+         id, user_id, schema_version, title, preview, is_locked, document,
+         encrypted_payload, encryption, created_at, updated_at, deleted_at,
+         parent_folder_id, local_revision, remote_revision, base_remote_revision,
+         sync_status, last_op_id, device_id, properties, search_text
+       )`
+
+const folderInsert = `insert into folders (
+         id, user_id, name, parent_folder_id, sort_index, created_at, updated_at,
+         deleted_at, local_revision, sync_status, device_id
+       )`
+
+const opInsert = `insert into note_ops (
+         op_id, note_id, user_id, device_id, type, payload,
+         base_remote_revision, created_at, attempt_count, last_error, status
+       )`
+
+const profileInsert = `insert into crypto_profiles (
+         user_id, version, kdf, salt, wrapped_master_key, wrap_nonce, updated_at,
+         recovery
+       )`
+
 function noteBindValues(row: StoredNoteRow): SqlBindValue[] {
   return [
     row.id,
@@ -231,6 +256,39 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   constructor(db: SqlDatabase) {
     this.db = db
+  }
+
+  async listLibraryIds() {
+    const rows = await this.db.select<{ id: string; kind: string }>(
+      "select id, 'note' as kind from notes union all select id, 'folder' as kind from folders",
+    )
+    const notes: string[] = []
+    const folders: string[] = []
+    for (const row of rows) (row.kind === 'note' ? notes : folders).push(row.id)
+    return { notes, folders }
+  }
+
+  async listFolderNotes(id: FolderId) {
+    const rows = await this.db.select<StoredNoteRow>(
+      `select ${noteColumns} from notes where parent_folder_id = $1 and deleted_at is null`, [id],
+    )
+    return rows.map(rowToNote)
+  }
+
+  async deleteFolderBatch(batch: FolderDeletion) {
+    const ops = batch.moves.map(({ op }) => opBindValues(operationToRow(assertOperation(op))))
+    await this.executeTransaction([...moveChildren(batch), ...insertRows(opInsert, ops)])
+  }
+
+  async insertBackupBatch({ cryptoProfile, folders, notes }: BackupBatch) {
+    // A duplicate that appeared after listLibraryIds must roll everything
+    // back, including the crypto profile. Never upsert existing local rows.
+    const statements = [
+      ...insertRows(profileInsert, cryptoProfile ? [cryptoProfileBindValues(cryptoProfile)] : []),
+      ...insertRows(folderInsert, folders.map(folderBindValues)),
+      ...insertRows(noteInsert, notes.map((note) => noteBindValues(noteToRow(note)))),
+    ]
+    if (statements.length) await this.executeTransaction(statements)
   }
 
   async listAllNotes() {
@@ -366,10 +424,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async putFolder(folder: LocalFolder) {
     await this.db.execute(
-      `insert into folders (
-         id, user_id, name, parent_folder_id, sort_index, created_at, updated_at,
-         deleted_at, local_revision, sync_status, device_id
-       )
+      `${folderInsert}
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        on conflict(id) do update set
          user_id = excluded.user_id,
@@ -584,10 +639,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async setCryptoProfile(profile: LocalCryptoProfile) {
     await this.db.execute(
-      `insert into crypto_profiles (
-         user_id, version, kdf, salt, wrapped_master_key, wrap_nonce, updated_at,
-         recovery
-       )
+      `${profileInsert}
        values ($1, $2, $3, $4, $5, $6, $7, $8)
        on conflict(user_id) do update set
          version = excluded.version,
@@ -627,12 +679,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   private noteInsertStatement(note: LocalNote): SqlStatement {
     return {
-      query: `insert into notes (
-         id, user_id, schema_version, title, preview, is_locked, document,
-         encrypted_payload, encryption, created_at, updated_at, deleted_at,
-         parent_folder_id, local_revision, remote_revision, base_remote_revision,
-         sync_status, last_op_id, device_id, properties, search_text
-       )
+      query: `${noteInsert}
        values (
          $1, $2, $3, $4, $5, $6, $7, $8, $9,
          $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
@@ -677,10 +724,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   private operationInsertStatement(op: SyncOperation): SqlStatement {
     return {
-      query: `insert into note_ops (
-         op_id, note_id, user_id, device_id, type, payload,
-         base_remote_revision, created_at, attempt_count, last_error, status
-       )
+      query: `${opInsert}
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       bindValues: opBindValues(operationToRow(assertOperation(op))),
     }

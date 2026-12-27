@@ -119,3 +119,7 @@ on images (note_id, deleted_at);
 
 create index if not exists images_deleted_idx
 on images (deleted_at);
+
+create table if not exists snapshot_guard (
+  stale integer not null constraint stale_library_snapshot check (stale = 0)
+);
