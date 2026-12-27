@@ -78,3 +78,19 @@ it('uses lightweight list, search, retention and version records, including afte
   }
   expect(await store.searchNoteIds('ёжик')).toEqual([])
 })
+
+it('preserves primary key tie order for small and large match sets and skips missing keys', async () => {
+  const rows = Array.from({ length: 132 }, (_, i) => createDraftLocalNote({
+    id: noteIdSchema.parse('k' + i), userId: userIdSchema.parse('test'),
+    deviceId: deviceIdSchema.parse('test'), now, title: 'Совпадение ' + i,
+  }))
+  await store.insertBackupBatch({ cryptoProfile: null, notes: rows, folders: [] })
+  const ids = rows.map((note) => note.id).reverse()
+  const missing = noteIdSchema.parse('missing')
+  for (const count of [0, 1, 20, 128, 132]) {
+    const selected = ids.slice(0, count)
+    const list = await store.listNotes([...selected, ...selected, missing])
+    expect(list.map((item) => item.id)).toEqual([...selected].sort())
+  }
+  expect(await store.listNotes([])).toEqual([])
+})

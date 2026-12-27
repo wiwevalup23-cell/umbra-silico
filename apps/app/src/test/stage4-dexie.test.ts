@@ -35,6 +35,7 @@ it('rejects a duplicate backup key without adding preceding rows or resurrecting
   const folderId = await repository.createFolder({ name: 'Old' })
   const folder = (await store.listFolders())[0]
   await repository.deleteFolder(folderId)
+  expect((await store.db.folders.get(folderId))?.localRevision).toBe(folder.localRevision + 1)
   await repository.deleteNote(id)
   expect(await store.listLibraryIds()).toEqual({ notes: [id], folders: [folderId] })
   const note = (await store.getNote(id))!

@@ -1,4 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import type { ChatPageRow } from '@/local-store/chat-pages'
+import type { PageReference } from '@/local-store/dexie/dexie-chat-pages'
 import {
   upgradeProjections,
   type ListProjection,
@@ -20,6 +22,8 @@ export type SiliconDexieDatabase = Dexie & {
   noteList: EntityTable<ListProjection, 'id'>
   noteSearch: EntityTable<SearchProjection, 'id'>
   opHistory: EntityTable<HistoryProjection, 'opId'>
+  chatPages: EntityTable<ChatPageRow, 'id'>
+  chatRefs: EntityTable<PageReference, 'owner'>
   notes: EntityTable<StoredNoteRow, 'id'>
   folders: EntityTable<StoredFolderRow, 'id'>
   noteOps: EntityTable<StoredSyncOperationRow, 'opId'>
@@ -70,6 +74,12 @@ export function createDexieDatabase(name = 'silicon-nostalgia'): SiliconDexieDat
     noteSearch: 'id',
     opHistory: 'opId, noteId',
   }).upgrade(upgradeProjections)
+
+  // Existing rows stay readable inline until an explicit migration or next write.
+  db.version(5).stores({
+    chatPages: 'id, noteId',
+    chatRefs: 'owner, noteId, *ids',
+  })
 
   return db
 }

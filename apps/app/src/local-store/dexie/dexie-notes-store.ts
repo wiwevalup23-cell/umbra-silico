@@ -3,8 +3,12 @@ import type {
   StoredSyncOperationRow,
 } from '@/local-store/contracts'
 import { noteVersionSchema } from '@/shared/contracts'
+import { packChatPair, packChatRow } from '@/local-store/chat-pages'
 import {
-  historyProjection, listProjection, searchProjection,
+  clearPages, migratePages, readPage, readRows, updatePages,
+} from '@/local-store/dexie/dexie-chat-pages'
+import {
+  historyProjection, listProjection, searchProjection, type ListProjection,
 } from '@/local-store/dexie/dexie-projections'
 import { createDexieDatabase, type SiliconDexieDatabase } from '@/local-store/dexie/dexie-db'
 import {
@@ -49,7 +53,7 @@ export class DexieNotesStore implements LocalNotesStore {
   // deliberately reject duplicate keys, including keys inserted by another tab.
   private get writeTables() {
     const { notes, noteOps, noteList, noteSearch, opHistory } = this.db
-    return [notes, noteOps, noteList, noteSearch, opHistory]
+    return [notes, noteOps, noteList, noteSearch, opHistory, this.db.chatPages, this.db.chatRefs]
   }
 
   private async writeNotes(rows: StoredNoteRow[], insert = false) {
@@ -68,14 +72,18 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async listFolderNotes(id: FolderId) {
-    const rows = await this.db.notes.where('parentFolderId').equals(id).toArray()
-    return rows.filter((row) => row.deletedAt === null).map(rowToNote)
+    return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
+      const rows = await this.db.notes.where('parentFolderId').equals(id).toArray()
+      return (await readRows(this.db, rows.filter((row) => row.deletedAt === null))).map(rowToNote)
+    })
   }
 
   async deleteFolderBatch({ folder, children, moves, deletedAt }: FolderDeletion) {
     const { folders, noteList } = this.db
-    const notes = moves.map(({ note }) => noteToRow(note))
-    const operations = moves.map(({ op }) => operationToRow(assertOperation(op)))
+    const pairs = await Promise.all(moves.map(({ note, op }) =>
+      packChatPair(noteToRow(note), operationToRow(assertOperation(op)))))
+    const notes = pairs.map((entry) => entry.note)
+    const operations = pairs.map((entry) => entry.op)
     await this.db.transaction('rw', [...this.writeTables, folders], async () => {
       const [current, nested, members] = await Promise.all([
         folders.get(folder.id),
@@ -99,9 +107,13 @@ export class DexieNotesStore implements LocalNotesStore {
         throw new Error('Folder contents changed during deletion. Please retry.')
       }
       await folders.bulkPut(children.map(folderToRow))
+      await updatePages(this.db, pairs.flatMap(({ note, op, pages }) =>
+        [{ row: note, pages }, { row: op, pages }]))
       await this.writeNotes(notes)
       await this.insertOps(operations)
-      await this.softDeleteFolder(folder.id, deletedAt)
+      await folders.update(folder.id, {
+        deletedAt, updatedAt: deletedAt, localRevision: current.localRevision + 1, syncStatus: 'dirty',
+      })
     })
   }
 
@@ -115,11 +127,12 @@ export class DexieNotesStore implements LocalNotesStore {
 
   async insertBackupBatch(batch: BackupBatch) {
     const { folders, cryptoProfiles } = this.db
-    const notes = batch.notes.map(noteToRow)
+    const notes = await Promise.all(batch.notes.map((note) => packChatRow(noteToRow(note))))
     await this.db.transaction('rw', [...this.writeTables, folders, cryptoProfiles], async () => {
       if (batch.cryptoProfile) await cryptoProfiles.add(cryptoProfileToRow(batch.cryptoProfile))
       await folders.bulkAdd(batch.folders.map(folderToRow))
-      await this.writeNotes(notes, true)
+      await updatePages(this.db, notes, { insertOnly: true })
+      await this.writeNotes(notes.map((entry) => entry.row), true)
     })
   }
 
@@ -127,34 +140,51 @@ export class DexieNotesStore implements LocalNotesStore {
     const { opHistory, noteList } = this.db
     return this.db.transaction('r', opHistory, noteList, async () => {
       const current = await noteList.get(id)
+      if (!current) return []
       const rows = await opHistory.where('noteId').equals(id).toArray()
-      return rows.filter((row) => !current?.isLocked || row.isLocked)
+      return rows.filter((row) => !current.isLocked || row.isLocked)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.localRevision - a.localRevision)
         .map((row) => noteVersionSchema.parse({
-          ...row, changeType: row.type, isCurrent: current?.lastOpId === row.opId,
+          ...row, changeType: row.type, isCurrent: current.lastOpId === row.opId,
         }))
     })
   }
 
   async getNoteOp(id: NoteId, opId: string) {
-    const row = await this.db.noteOps.get(opId)
-    return row?.noteId === id ? rowToOperation(row) : null
+    return this.db.transaction('r', this.db.noteOps, this.db.chatPages, async () => {
+      const row = await this.db.noteOps.get(opId)
+      if (row?.noteId !== id) return null
+      return rowToOperation((await readRows(this.db, [row]))[0])
+    })
+  }
+
+  readChatPage(id: NoteId, index: number) {
+    return readPage(this.db, id, index)
+  }
+
+  migrateChatStorage(id: NoteId, mode: 'paged' | 'inline') {
+    return migratePages(this.db, id, mode)
   }
 
   async listAllNotes() {
-    const rows = await this.db.notes.toArray()
-
-    return rows
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-      .map(rowToNote)
+    return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
+      const rows = await readRows(this.db, await this.db.notes.toArray())
+      return rows.sort((left, right) => left.createdAt.localeCompare(right.createdAt)).map(rowToNote)
+    })
   }
 
-  async listNotes() {
-    const rows = (await this.db.noteList.toArray())
-      .filter((row) => row.deletedAt === null)
+  async listNotes(ids?: readonly NoteId[]) {
+    if (ids?.length === 0) return []
+    const selected = ids && new Set<string>(ids)
+    // Sorted primary keys reproduce the tie order of objectStore.getAll().
+    const rows = selected && selected.size <= 128
+      ? await this.db.noteList.bulkGet([...selected].sort())
+      : await this.db.noteList.toArray()
+    return rows
+      .filter((row): row is ListProjection =>
+        row !== undefined && row.deletedAt === null && (!selected || selected.has(row.id)))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-
-    return rows.map(rowToListItem)
+      .map(rowToListItem)
   }
 
   async listDeletedNotes() {
@@ -182,18 +212,27 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async getNote(id: NoteId) {
-    const row = await this.db.notes.get(id)
-    return row ? rowToNote(row) : null
+    return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
+      const row = await this.db.notes.get(id)
+      return row ? rowToNote((await readRows(this.db, [row]))[0]) : null
+    })
   }
 
   async putNote(note: LocalNote) {
-    await this.db.transaction('rw', this.writeTables, () => this.writeNotes([noteToRow(note)]))
+    const packed = await packChatRow(noteToRow(note))
+    await this.db.transaction('rw', this.writeTables, async () => {
+      await updatePages(this.db, [packed])
+      await this.writeNotes([packed.row])
+    })
   }
 
   async putConflict(note: LocalNote, copy: LocalNote) {
+    const current = await packChatRow(noteToRow(note))
+    const extra = await packChatRow(noteToRow(copy))
     await this.db.transaction('rw', [...this.writeTables, this.db.syncState], async () => {
-      await this.writeNotes([noteToRow(note)])
-      await this.writeNotes([noteToRow(copy)], true)
+      await updatePages(this.db, [current, extra])
+      await this.writeNotes([current.row])
+      await this.writeNotes([extra.row], true)
       if (!note.isLocked && copy.isLocked) {
         // Keep the local draft, but never send it over a peer's lock.
         await this.setSyncState(`notes:hold:${note.id}`, '1')
@@ -202,28 +241,35 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
-    const operation = assertOperation(op)
+    const pair = await packChatPair(noteToRow(note), operationToRow(assertOperation(op)))
     await this.db.transaction('rw', this.writeTables, async () => {
-      await this.writeNotes([noteToRow(note)])
-      await this.insertOps([operationToRow(operation)])
+      await updatePages(this.db, [{ row: pair.note, pages: pair.pages }, { row: pair.op, pages: pair.pages }])
+      await this.writeNotes([pair.note])
+      await this.insertOps([pair.op])
     })
   }
 
   async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
     const { noteOps, opHistory, syncState } = this.db
+    const current = await packChatRow(noteToRow(note))
+    const history = op ? await packChatRow(operationToRow(assertOperation(op))) : null
+    const extra = copy ? await packChatRow(noteToRow(copy)) : null
     await this.db.transaction('rw', [...this.writeTables, syncState], async () => {
-      await this.writeNotes([noteToRow(note)])
+      await clearPages(this.db, note.id)
+      await updatePages(this.db, [current, ...(history ? [history] : []), ...(extra ? [extra] : [])])
+      await this.writeNotes([current.row])
       await noteOps.where('noteId').equals(note.id).delete()
       await opHistory.where('noteId').equals(note.id).delete()
       await syncState.delete(`notes:hold:${note.id}`)
-      if (op) await this.insertOps([operationToRow(assertOperation(op))])
-      if (copy) await this.writeNotes([noteToRow(copy)], true)
+      if (history) await this.insertOps([history.row])
+      if (extra) await this.writeNotes([extra.row], true)
     })
   }
 
   async hardDeleteNote(id: NoteId) {
     const { notes, noteList, noteSearch } = this.db
-    await this.db.transaction('rw', notes, noteList, noteSearch, async () => {
+    await this.db.transaction('rw', this.writeTables, async () => {
+      await updatePages(this.db, [], { remove: ['note:' + id] })
       await notes.delete(id)
       await noteList.delete(id)
       await noteSearch.delete(id)
@@ -242,10 +288,11 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async softDeleteNoteWithOp(id: NoteId, deletedAt: string, op: SyncOperation) {
-    const operation = assertOperation(op)
+    const operation = await packChatRow(operationToRow(assertOperation(op)))
     await this.db.transaction('rw', this.writeTables, async () => {
       await this.trash(id, deletedAt)
-      await this.insertOps([operationToRow(operation)])
+      await updatePages(this.db, [operation])
+      await this.insertOps([operation.row])
     })
   }
 
@@ -273,8 +320,11 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async enqueueOp(op: SyncOperation) {
-    await this.db.transaction('rw', this.writeTables, () =>
-      this.insertOps([operationToRow(assertOperation(op))]))
+    const operation = await packChatRow(operationToRow(assertOperation(op)))
+    await this.db.transaction('rw', this.writeTables, async () => {
+      await updatePages(this.db, [operation])
+      await this.insertOps([operation.row])
+    })
   }
 
   countPendingOps() {
@@ -295,6 +345,7 @@ export class DexieNotesStore implements LocalNotesStore {
         if (note?.isLocked && JSON.parse(row.payload)?.note?.isLocked !== true) {
           await noteOps.delete(row.opId)
           await this.db.opHistory.delete(row.opId)
+          await updatePages(this.db, [], { remove: ['op:' + row.opId] })
         } else {
           await noteOps.update(row.opId, { status: 'pending', attemptCount: 0, lastError: null })
         }
@@ -308,23 +359,32 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async listPendingOps(limit: number) {
-    const prefix = 'notes:hold:'
-    const [rows, holds] = await Promise.all([
-      this.db.noteOps.where('status').anyOf('pending', 'failed').sortBy('createdAt'),
-      this.db.syncState.where('key').startsWith(prefix).primaryKeys(),
-    ])
-    const blocked = new Set(holds.map((key) => key.slice(prefix.length)))
-    for (const row of rows) {
-      if (row.status === 'failed') blocked.add(row.noteId)
-    }
-    return orderedOperations(rows.filter((row) => !blocked.has(row.noteId)), 'oldest', limit)
+    if (limit <= 0) return []
+    const { noteOps, syncState, chatPages } = this.db
+    return this.db.transaction('r', noteOps, syncState, chatPages, async () => {
+      const prefix = 'notes:hold:'
+      const [rows, holds] = await Promise.all([
+        noteOps.where('status').anyOf('pending', 'failed').sortBy('createdAt'),
+        syncState.where('key').startsWith(prefix).primaryKeys(),
+      ])
+      const blocked = new Set(holds.map((key) => key.slice(prefix.length)))
+      for (const row of rows) {
+        if (row.status === 'failed') blocked.add(row.noteId)
+      }
+      const pending = rows.filter((row) => !blocked.has(row.noteId))
+      // Include the last timestamp tie so orderedOperations can resolve it by revision.
+      let end = Math.min(limit, pending.length)
+      while (end < pending.length && pending[end].createdAt === pending[end - 1].createdAt) end++
+      return orderedOperations(await readRows(this.db, pending.slice(0, end)), 'oldest', limit)
+    })
   }
 
   async listNoteOps(noteId: NoteId) {
-    const rows = await this.db.noteOps.where('noteId').equals(noteId).toArray()
-
-    rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-    return orderedOperations(rows, 'newest')
+    return this.db.transaction('r', this.db.noteOps, this.db.chatPages, async () => {
+      const rows = await this.db.noteOps.where('noteId').equals(noteId).toArray()
+      rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      return orderedOperations(await readRows(this.db, rows), 'newest')
+    })
   }
 
   async listNoteOpSummaries(noteId: NoteId) {
@@ -343,6 +403,7 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.transaction('rw', this.writeTables, async () => {
       await this.db.noteOps.bulkDelete([...opIds])
       await this.db.opHistory.bulkDelete([...opIds])
+      await updatePages(this.db, [], { remove: opIds.map((id) => 'op:' + id) })
     })
   }
 
