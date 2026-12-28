@@ -76,7 +76,7 @@ export type WorkspaceDialogsProps = {
   onOpenNote: (noteId: NoteId) => void
   onMoveNote: (noteId: NoteId, folderId: FolderId | null) => Promise<boolean>
   onOpenTrash: () => void
-  onRestoreVersion: (noteId: NoteId, restore: () => Promise<void>) => void
+  onRestoreVersion: (noteId: NoteId, restore: () => Promise<boolean>) => void
   unsavedPrompt?: UnsavedDraftPrompt | null
 }
 

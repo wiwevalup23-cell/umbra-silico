@@ -81,6 +81,7 @@ export function AppWorkspace() {
   const [isCreatingNote, setIsCreatingNote] = useState(false)
   const [pendingCreatedNoteId, setPendingCreatedNoteId] = useState<NoteId | null>(null)
   const [restoringNoteId, setRestoringNoteId] = useState<NoteId | null>(null)
+  const [editorGeneration, setEditorGeneration] = useState(0)
   const [pendingTransition, setPendingTransition] = useState<'failed' | 'retrying' | null>(null)
   const [saveFailureNotice, setSaveFailureNotice] = useState<string | null>(null)
   const creatingNoteRef = useRef(false)
@@ -599,6 +600,8 @@ export function AppWorkspace() {
 
           <section
             aria-label={t('shell.editor')}
+            aria-busy={restoringNoteId === activeNote?.id}
+            inert={restoringNoteId === activeNote?.id}
             className="sn-editor-panel"
             ref={editorPanelRef}
           >
@@ -611,8 +614,6 @@ export function AppWorkspace() {
                 pendingOperations={visiblePendingOperations}
                 syncStatus={syncViewModel.status}
               />
-            ) : restoringNoteId === activeNote.id ? (
-              <div className="sn-editor-loading" aria-hidden="true" />
             ) : activeNote.isLocked ? (
               <LockedNoteNotice
                 hasRemote={syncViewModel.hasRemote}
@@ -641,6 +642,7 @@ export function AppWorkspace() {
               />
             ) : (
               <EditorShell
+                key={editorGeneration}
                 editorApiRef={editorApiRef}
                 imageResolver={noteImagesViewModel.resolver}
                 scrollContainerRef={editorPanelRef}
@@ -693,7 +695,6 @@ export function AppWorkspace() {
           <MobileTabBar
             activeTab={mobileTab}
             hasRemote={syncViewModel.hasRemote}
-            notes={notesViewModel.notes}
             onTabChange={setMobileTab}
             pendingOperations={visiblePendingOperations}
             syncStatus={syncViewModel.status}
@@ -760,11 +761,17 @@ export function AppWorkspace() {
         onOpenNote={handleSelectNote}
         onOpenTrash={handleOpenTrash}
         onRestoreVersion={(noteId, restore) => {
+          if (restoringNoteId) return
           runWithSavedEditor(() => {
-            // Restore revokes the writer without changing the note ID. Keep
-            // the old editor unavailable until the live query has refreshed.
+            // Keep the editor mounted but inert during the write. Only a
+            // committed restore revokes its session. A replacement editor may
+            // already own a different draft by the time this promise settles.
+            const writer = editorApiRef.current
             setRestoringNoteId(noteId)
-            void restore().finally(() => {
+            void restore().then((restored) => {
+              if (restored && writer && editorApiRef.current === writer) {
+                setEditorGeneration((value) => value + 1)
+              }
               setRestoringNoteId((current) => current === noteId ? null : current)
             })
           })

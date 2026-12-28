@@ -65,7 +65,6 @@ describe('focused product UX', () => {
     const rendered = renderUi(
       <MobileTabBar
         activeTab="editor"
-        notes={notes}
         onTabChange={onTabChange}
         pendingOperations={0}
         syncStatus="idle"

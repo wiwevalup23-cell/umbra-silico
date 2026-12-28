@@ -3,12 +3,9 @@ import { useTranslation } from '@/ui/i18n/use-translation'
 
 export type MobileTab = 'notes' | 'editor' | 'details'
 
-type NoteItem = { syncStatus: string }
-
 type MobileTabBarProps = {
   activeTab: MobileTab
   hasRemote?: boolean
-  notes: NoteItem[]
   onTabChange: (tab: MobileTab) => void
   pendingOperations: number
   syncStatus: string
@@ -17,15 +14,11 @@ type MobileTabBarProps = {
 export function MobileTabBar({
   activeTab,
   hasRemote = false,
-  notes,
   onTabChange,
   pendingOperations,
   syncStatus,
 }: MobileTabBarProps) {
   const { t } = useTranslation()
-  // 'dirty' notes are already persisted locally, so only transient saves count.
-  const unsavedCount = notes.filter((n) => n.syncStatus === 'saving').length
-
   const hasSyncIssue = hasRemote && (syncStatus === 'error' || syncStatus === 'conflict')
   const visiblePendingOperations = hasRemote ? pendingOperations : 0
 
@@ -42,14 +35,6 @@ export function MobileTabBar({
           <UiIcon height={20} name="document" width={20} />
         </span>
         <span className="sn-tab-bar__label">{t('library.notes')}</span>
-        {unsavedCount > 0 && (
-          <span
-            aria-label={`${unsavedCount} unsaved`}
-            className="sn-tab-bar__badge"
-          >
-            {unsavedCount > 99 ? '99+' : unsavedCount}
-          </span>
-        )}
       </button>
 
       <button

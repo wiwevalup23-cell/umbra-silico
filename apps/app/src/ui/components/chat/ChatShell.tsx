@@ -257,10 +257,14 @@ export function ChatShell({
     setLoadFailed(false)
     previousScrollHeightRef.current = null
     return () => { pendingToken.current = null }
+  }, [note.id])
+
+  // Renaming updates the input without cancelling a page fetch, search or edit.
+  useEffect(() => {
+    setTitleDraft(note.title)
   }, [note.id, note.title])
 
   useEffect(() => {
-    setTitleDraft(note.title)
     setEditingMessageId(null)
     setComposeSide('self')
     setToolsOpen(false)
@@ -268,7 +272,7 @@ export function ChatShell({
     setPendingDayKey(null)
     setSearchQuery('')
     setVisibleLimit(visibleMessagesStep)
-  }, [note.id, note.title])
+  }, [note.id])
 
   useEffect(() => {
     if (!isToolsOpen) {

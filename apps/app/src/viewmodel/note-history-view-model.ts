@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { NoteId, NoteVersion } from '@/shared/contracts'
 import { useNoteRepository } from '@/viewmodel/repository-hooks'
 
@@ -7,7 +7,8 @@ export type NoteHistoryViewModel = {
   isLoading: boolean
   isRestoring: boolean
   versions: NoteVersion[]
-  restore(opId: string): Promise<void>
+  /** A successful write revokes the editor session, even if reloading history fails. */
+  restore(opId: string): Promise<boolean>
 }
 
 /**
@@ -21,6 +22,7 @@ export function useNoteHistoryViewModel(noteId: NoteId | null): NoteHistoryViewM
   const [isLoading, setIsLoading] = useState(false)
   const [isRestoring, setIsRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const active = useRef<{ noteId: NoteId; cancelled: boolean } | null>(null)
 
   const load = useCallback(
     async (targetNoteId: NoteId, signal: { cancelled: boolean }) => {
@@ -47,35 +49,45 @@ export function useNoteHistoryViewModel(noteId: NoteId | null): NoteHistoryViewM
   )
 
   useEffect(() => {
+    setVersions([])
+    setError(null)
+    setIsRestoring(false)
     if (!noteId) {
-      setVersions([])
-      return undefined
+      setIsLoading(false)
+      return
     }
 
-    const signal = { cancelled: false }
+    const signal = { noteId, cancelled: false }
+    active.current = signal
     void load(noteId, signal)
 
     return () => {
       signal.cancelled = true
+      active.current = null
     }
   }, [load, noteId])
 
   const restore = useCallback(
     async (opId: string) => {
-      if (!noteId) return
+      const signal = active.current
+      if (!noteId || signal?.noteId !== noteId) return false
 
       setIsRestoring(true)
       setError(null)
 
       try {
         await repository.restoreNoteVersion(noteId, opId)
-        await load(noteId, { cancelled: false })
+        if (!signal.cancelled) await load(noteId, signal)
+        return true
       } catch (restoreError) {
-        setError(
-          restoreError instanceof Error ? restoreError.message : 'Could not restore version.',
-        )
+        if (!signal.cancelled) {
+          setError(
+            restoreError instanceof Error ? restoreError.message : 'Could not restore version.',
+          )
+        }
+        return false
       } finally {
-        setIsRestoring(false)
+        if (!signal.cancelled) setIsRestoring(false)
       }
     },
     [load, noteId, repository],
