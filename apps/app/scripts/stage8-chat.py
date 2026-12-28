@@ -1,6 +1,7 @@
 """Exercise a paged chat through real import and browser storage, using generated HTML."""
 import json
 import runpy
+import shutil
 import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -9,12 +10,15 @@ site = runpy.run_path(str(Path(__file__).with_name("stage3-browser.py")))["local
 
 
 def fixture(path):
+    (path.parent / 'photos').mkdir()
+    shutil.copyfile('public/icons/pwa-icon-192.png', path.parent / 'photos' / 'fixture.png')
     rows = []
     for i in range(250):
         text = 'Дальний якорь' if i == 0 else f'Synthetic message {i}'
+        image = '<a class="photo_wrap" href="photos/fixture.png"></a>' if i == 0 else ''
         rows.append(f'''<div class="message default clearfix" id="message{1000+i}">
           <div class="body"><div class="date details" title="10.09.2025 12:{i//60:02}:{i%60:02} GMT+03:00"></div>
-          <div class="from_name">Self</div><div class="text">{text}</div></div></div>''')
+          <div class="from_name">Self</div><div class="text">{text}</div>{image}</div></div>''')
     path.write_text('<html><meta charset="UTF-8"><body><div class="page_header"><div class="text bold">Synthetic feed</div></div>'
                     + '<div class="history">' + ''.join(rows) + '</div></body></html>', encoding="utf-8")
 
@@ -39,16 +43,8 @@ def check(browser, url, folder, locale, width):
         def count(n):
             page.wait_for_function("n => document.querySelectorAll('[data-message-id]').length===n", arg=n)
         count(100)
-        page.locator('.sn-chat-feed__earlier').press('Enter')
-        count(200)
-        page.locator('.sn-chat-titlebar__tools-trigger').click()
-        search = page.locator('.sn-chat-tools input[type=search]')
-        search.fill('ЯКОРЬ')
-        count(1)
-        assert 'Дальний якорь' in page.locator('[data-message-id]').inner_text()
-        search.fill('')
-        search.press('Escape')
-        count(200)
+        # Append with the old image outside the loaded window. Saving a partial
+        # document would either lose the first page or tombstone its attachment.
         composer = page.locator('.sn-chat-composer .ProseMirror')
         composer.click()
         page.keyboard.type('After paging')
@@ -61,13 +57,25 @@ def check(browser, url, folder, locale, width):
             page.locator('.sn-note-card').first.click()
         count(100)
         assert 'After paging' in page.locator('[data-message-id]').last.inner_text()
-        page.locator('.sn-chat-feed__earlier').click()
+        page.locator('.sn-chat-feed__earlier').press('Enter')
+        count(200)
+        page.locator('.sn-chat-titlebar__tools-trigger').click()
+        search = page.locator('.sn-chat-tools input[type=search]')
+        search.fill('ЯКОРЬ')
+        count(1)
+        assert 'Дальний якорь' in page.locator('[data-message-id]').inner_text()
+        search.fill('')
+        search.press('Escape')
         count(200)
         page.locator('.sn-chat-feed__earlier').click()
         count(251)
         assert 'Дальний якорь' in page.locator('[data-message-id]').first.inner_text()
+        page.locator('[data-message-id]').first.scroll_into_view_if_needed()
+        image = page.locator('[data-message-id]').first.locator('img').first
+        image.wait_for()
+        assert image.evaluate('async n => { await n.decode(); return n.naturalWidth > 0 }')
         assert not errors, errors
-        print(json.dumps(dict(locale=locale, width=width, imported=250, reopened=251, errors=errors)), flush=True)
+        print(json.dumps(dict(locale=locale, width=width, imported=250, reopened=251, oldImageDecoded=True, errors=errors)), flush=True)
     finally:
         context.close()
 
