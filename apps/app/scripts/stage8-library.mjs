@@ -66,7 +66,29 @@ async function run(kind, scenario, size, round) {
     return value
   }
   try {
-    if (scenario === 'folder' || scenario === 'library') {
+    if (scenario === 'editing') {
+      const document = body(size)
+      const id = await repo.createNote({ document })
+      const query = repo.liveWorkspaceNote?.(id) ?? repo.liveNote(id)
+      try {
+        await query.refresh()
+        const releases = query.subscribe(() => {})
+        const times = []
+        const target = Math.floor(size / 2)
+        for (let i=0; i<24; i++) {
+          const blocks = document.content.content.slice()
+          blocks[target] = paragraph('Правка ' + i)
+          const next = { ...document, content: { type: 'doc', content: blocks } }
+          const start = performance.now()
+          await repo.updateNote(id, { document: next })
+          const elapsed = performance.now() - start
+          assert.deepEqual(query.getSnapshot().document.content.content[target], blocks[target])
+          if (i>=4) times.push(+elapsed.toFixed(2))
+        }
+        releases()
+        stats.samples = times
+      } finally { query.dispose() }
+    } else if (scenario === 'folder' || scenario === 'library') {
       const parentFolderId = await repo.createFolder({name:'Synthetic'})
       const notes = Array.from({length:size},(_,i)=>createDraftLocalNote({
         ...ids, id:'n'+i, now, title:'Заметка '+i, parentFolderId, document:body(3),
@@ -130,6 +152,10 @@ async function run(kind, scenario, size, round) {
 }
 try {
   for (const kind of ['SQLite','Dexie']) {
+    if (argv[3] === 'editing') {
+      for (let i=1; i<=3; i++) await run(kind, 'editing', 1000, i)
+      continue
+    }
     for (const [scenario, sizes] of [['folder',[100]],['document',[1000]],['chat',[1000,10000]],['library',[100,1000,5000,10000]]]) {
       if (argv[3] && !argv[3].split(',').includes(scenario)) continue
       for (const size of sizes) for (let i=1;i<=3;i++) await run(kind,scenario,size,i)
