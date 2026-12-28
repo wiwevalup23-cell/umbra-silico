@@ -1,6 +1,8 @@
 # Umbra Silico Project Map
 
-Дата актуализации: 2026-12-26 (чистка корня и фиксация v0.0.8)
+Актуализировано 29 декабря 2026. Версия приложения 0.0.8. Порядок работы и история решений в [AGENTS.md](AGENTS.md), [STATUS.md](STATUS.md) и [HANDOFF.md](HANDOFF.md). Документация и отчёты по этапам лежат в `papers/stage-*/`. Текущие планы — [стабилизация](papers/stage-9/PLAN.md) и [интерфейс](papers/stage-10/PLAN.md).
+
+Для воспроизводимых тестов использовать Node.js 24 (проверено с 24.13.1) с модулем `node:sqlite`, Python с Playwright и Chromium. Для нативных сценариев Linux нужны Cargo, WebKitGTK 4.1, Xvfb и D-Bus. В каждой рабочей копии выполнить `npm ci` в `apps/app`. Версии адаптеров и откат описаны в [приёмке](papers/stage-8/RESULT.md).
 
 Этот файл описывает, где что лежит в директории `umbra silico`, какие папки являются рабочими для приложения, где лежат runtime-assets, а какие папки являются макетами, исходниками, архивами или кандидатами на чистку.
 
@@ -84,6 +86,11 @@ npm run build:tauri
 ```txt
 apps/app/src/
 ├── app/              # App composition, providers, route shell
+├── appearance/       # Настройки внешнего вида
+├── backup/           # Формат и перенос резервных копий
+├── chat/             # Сообщения, страницы и лента
+├── chat-import/      # Импорт переписки
+├── images/           # Обработка изображений
 ├── automation/       # Automation Gateway, event bus, future local API contract
 ├── crypto/           # Crypto service, keyring, password KDF
 ├── local-store/      # Local storage contracts + Dexie/SQLite adapters
@@ -115,9 +122,10 @@ src/app/
 ```txt
 src/ui/
 ├── components/
-│   ├── notes/        # NoteList, NoteCard, EditorShell, Inspector, LockModal
+│   ├── notes/        # NoteList, NoteCard, WorkspaceInspector, LockModal
 │   └── silicon/      # Silicon Nostalgia primitives/settings/mobile tab bar
-├── editor/           # Debounced autosave helper
+├── document/         # Компоненты документа
+├── editor/           # EditorShell, NoteEditor, автосохранение
 ├── icons/
 │   ├── actual/       # Selected imported SVG icon assets
 │   ├── notion/       # Notion-like icon paths
@@ -135,7 +143,7 @@ src/ui/
 
 ```txt
 src/app/App.tsx
-src/ui/components/notes/EditorShell.tsx
+src/ui/editor/EditorShell.tsx
 src/ui/components/notes/NoteList.tsx
 src/ui/components/notes/WorkspaceInspector.tsx
 src/ui/components/silicon/SettingsModal.tsx
@@ -164,6 +172,8 @@ src/repository/
 ├── contracts/                       # NoteRepository/LiveQuery contracts
 ├── mappers/                         # local/remote note mappers
 ├── note-repository.ts               # DefaultNoteRepository
+├── note-write-queue.ts              # Очереди записи и сессии
+├── image-repository.ts              # Вложения, блокировка, восстановление
 ├── note-repository-factory.ts
 ├── live-query.ts
 └── index.ts
@@ -174,7 +184,13 @@ src/repository/
 ```txt
 src/local-store/
 ├── contracts/                       # LocalNotesStore and row contracts
-├── dexie/                           # Browser IndexedDB implementation
+├── chat-pages.ts                    # Формат страниц
+├── dexie/                           # IndexedDB, browser-stores.ts
+│   ├── dexie-projections.ts          # Метаданные, поиск и история
+│   └── dexie-chat-pages.ts           # Страницы переписки
+├── sqlite/sqlite-batches.ts          # Пакетные транзакции
+├── sqlite/sqlite-chat-pages.ts       # Страницы и счётчики ссылок
+├── sqlite/tauri-stores.ts            # Фабрика нативного хранилища
 ├── sqlite/                          # Tauri SQLite implementation
 ├── serialization.ts
 ├── local-notes-store-factory.ts
