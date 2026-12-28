@@ -13,11 +13,12 @@ export function requireSnapshot(predicate: string, bindValues: SqlBindValue[]): 
   }
 }
 
-/** Stay below the historical SQLite limit of 999 parameters per statement. */
+// Preparing hundreds of named slots dominates insertion on large restores.
+// Bound each statement independently of the enclosing atomic transaction.
 export function insertRows(prefix: string, rows: SqlBindValue[][]): SqlStatement[] {
   if (!rows.length) return []
   const statements: SqlStatement[] = []
-  const size = Math.floor(990 / rows[0].length)
+  const size = Math.max(1, Math.floor(96 / rows[0].length))
   for (let start = 0; start < rows.length; start += size) {
     const batch = rows.slice(start, start + size)
     let index = 0
