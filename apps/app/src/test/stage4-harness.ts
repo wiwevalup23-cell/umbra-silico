@@ -5,13 +5,16 @@ import { userIdSchema, deviceIdSchema } from '@/shared/contracts'
 import type { SqlBindValue, SqlDatabase } from '@/local-store/sqlite/sqlite-driver'
 import { initializeSqliteNotesStore, SqliteNotesStore } from '@/local-store/sqlite/sqlite-notes-store'
 import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
-import type { LocalNotesStore } from '@/local-store/contracts'
+import { DexieImagesStore } from '@/local-store/dexie/dexie-images-store'
+import { SqliteImagesStore } from '@/local-store/sqlite/sqlite-images-store'
+import type { LocalImagesStore, LocalNotesStore } from '@/local-store/contracts'
 
 export const engines = ['SQLite', 'Dexie'] as const
 export const identity = { userId: userIdSchema.parse('test'), deviceId: deviceIdSchema.parse('device') }
 
 export async function openLibrary(engine: typeof engines[number]): Promise<{
   store: LocalNotesStore
+  images: LocalImagesStore
   failInsertion(id: string): void
   close(): Promise<void>
 }> {
@@ -19,6 +22,7 @@ export async function openLibrary(engine: typeof engines[number]): Promise<{
     const store = new DexieNotesStore({ databaseName: 'batch-' + crypto.randomUUID() })
     return {
       store,
+      images: new DexieImagesStore({ database: store.db }),
       failInsertion(id) {
         store.db.notes.hook('creating', (_key, row) => {
           if (row.id === id) throw new Error('simulated failure')
@@ -40,8 +44,19 @@ export async function openLibrary(engine: typeof engines[number]): Promise<{
     },
   }
   await initializeSqliteNotesStore(driver)
+  const files = new Map<string, Uint8Array>()
   return {
     store: new SqliteNotesStore(driver),
+    images: new SqliteImagesStore(driver, {
+      async read(key) { return files.get(key) ?? null },
+      async write(key, bytes) { files.set(key, bytes) },
+      async remove(key) { files.delete(key) },
+      async move(from, to) {
+        const bytes = files.get(from)
+        if (bytes) files.set(to, bytes)
+        files.delete(from)
+      },
+    }),
     failInsertion(id) {
       if (!/^\w+$/.test(id)) throw new Error('invalid fixture')
       db.exec(`create trigger stop_insert before insert on notes when new.id = '${id}'

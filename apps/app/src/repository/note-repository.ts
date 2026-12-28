@@ -83,7 +83,12 @@ export type RepositoryAutomationEventSink = {
   emit(event: AutomationEvent): Promise<unknown>
 }
 
+type ImageLockCoordinator = {
+  withProtectedImages(noteId: NoteId, write: () => Promise<void>): Promise<void>
+}
+
 export type DefaultNoteRepositoryDependencies = {
+  imageRepository?: ImageLockCoordinator
   automationEvents?: RepositoryAutomationEventSink
   cryptoService?: CryptoService
   keyring?: Keyring
@@ -214,6 +219,7 @@ function buildFolderTree(
 }
 
 export class DefaultNoteRepository implements NoteRepository {
+  private readonly imageRepository?: ImageLockCoordinator
   private readonly automationEvents: RepositoryAutomationEventSink | null
   private readonly cryptoService: CryptoService
   private readonly localStore: LocalNotesStore
@@ -240,6 +246,7 @@ export class DefaultNoteRepository implements NoteRepository {
   constructor(dependencies: DefaultNoteRepositoryDependencies) {
     this.automationEvents = dependencies.automationEvents ?? null
     this.cryptoService = dependencies.cryptoService ?? createCryptoService()
+    this.imageRepository = dependencies.imageRepository
     this.localStore = dependencies.localStore
     this.userId = userIdSchema.parse(dependencies.userId)
     this.deviceId = deviceIdSchema.parse(dependencies.deviceId)
@@ -300,22 +307,36 @@ export class DefaultNoteRepository implements NoteRepository {
 
   private watchNote(noteId: NoteId, workspace: boolean) {
     let limit = 100
-    const loadMore = async (requested: number) => {
-      if (requested <= limit && !query.getSnapshot()?.chatWindow) return
-      limit = Math.max(limit, requested)
-      await query.refresh()
+    let expansion = Promise.resolve()
+    const read = async (size: number): Promise<WorkspaceNote | null> => {
+      if (!workspace) return this.getVisibleNote(noteId)
+      const result = await this.localStore.getWorkspaceNote(noteId, size)
+      if (!result) return null
+      const { note, total, otherParticipant } = result
+      if (note.isLocked) return this.getUnlockedSession(noteId)?.note ?? note
+      if (!total) return note
+      return { ...note, chatWindow: { total, otherParticipant, loadMore } }
+    }
+    const loadMore = (requested: number): Promise<void> => {
+      // Background invalidations must keep the last accepted size even
+      // during a full-history request that fails or is superseded.
+      const next = expansion.then(async () => {
+        if (requested <= limit || !query.getSnapshot()?.chatWindow) return
+        const accept = () => { limit = requested }
+        await query.refresh(() => read(requested), accept)
+        if (limit < requested && query.getSnapshot()?.chatWindow) {
+          await query.refresh(() => read(requested), accept)
+          if (limit < requested && query.getSnapshot()?.chatWindow) {
+            throw new Error('Chat changed while loading. Please retry.')
+          }
+        }
+      })
+      expansion = next.catch(() => undefined)
+      return next
     }
     const query: StoreBackedLiveQuery<WorkspaceNote | null> = new StoreBackedLiveQuery<WorkspaceNote | null>({
       initialSnapshot: null,
-      loadSnapshot: async () => {
-        if (!workspace) return this.getVisibleNote(noteId)
-        const result = await this.localStore.getWorkspaceNote(noteId, limit)
-        if (!result) return null
-        const { note, total, otherParticipant } = result
-        if (note.isLocked) return this.getUnlockedSession(noteId)?.note ?? note
-        if (!total) return note
-        return { ...note, chatWindow: { total, otherParticipant, loadMore } }
-      },
+      loadSnapshot: () => read(limit),
       onDispose: (disposed) => this.liveQueries.unregister(disposed),
       onRetain: (retained) => this.liveQueries.register(retained),
       // A window can expand without a revision change. No document serialization.
@@ -462,9 +483,17 @@ export class DefaultNoteRepository implements NoteRepository {
     const folder = folders.find(candidate => candidate.id === folderId)
     if (!folder) throw new Error(`Folder ${folderId} does not exist.`)
 
-    const notes = await this.localStore.listFolderNotes(folderId)
-    const ids = notes.map(note => note.id)
+    const ids = (await this.localStore.listFolderNotes(folderId)).map(note => note.id)
+    const reserved = new Set(ids)
+    const stale = 'Folder contents changed during deletion. Please retry.'
     await this.noteWrites.runMany(ids, async () => {
+      // An autosave or acknowledgement may have finished while we waited.
+      // Only move members whose queues we actually hold. The transaction
+      // independently guards any later cross-window changes.
+      const notes = await this.localStore.listFolderNotes(folderId)
+      if (notes.length !== ids.length || notes.some(note => !reserved.has(note.id))) {
+        throw new Error(stale)
+      }
       const deletedAt = this.clock()
       const children = folders.filter(child => child.parentFolderId === folderId).map(child => ({
         ...child,
@@ -475,7 +504,12 @@ export class DefaultNoteRepository implements NoteRepository {
       }))
       const moves = notes.map(note => this.prepareMove(note, folder.parentFolderId))
       // Both adapters reject a stale snapshot, including a new child or an intervening edit.
-      await this.localStore.deleteFolderBatch({ folder, deletedAt, children, moves })
+      try {
+        await this.localStore.deleteFolderBatch({ folder, deletedAt, children, moves })
+      } catch (error) {
+        if (String(error).includes('stale_library_snapshot')) throw new Error(stale, { cause: error })
+        throw error
+      }
       for (const { note, op } of moves) {
         this.reparentUnlockedSession(note.id, note.parentFolderId, note.updatedAt, note.localRevision, op.opId)
       }
@@ -690,6 +724,10 @@ export class DefaultNoteRepository implements NoteRepository {
     await this.invalidateNote(noteId, ['trash', 'folders'])
   }
 
+  private withProtectedImages(id: NoteId, write: () => Promise<void>) {
+    return this.imageRepository ? this.imageRepository.withProtectedImages(id, write) : write()
+  }
+
   async lockNote(
     noteId: NoteId,
     credentials: Parameters<NoteRepository['lockNote']>[1],
@@ -740,7 +778,8 @@ export class DefaultNoteRepository implements NoteRepository {
       await this.localStore.setCryptoProfile(resolvedMasterKey.profile)
     }
 
-    await this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op)
+    await this.withProtectedImages(noteId, () =>
+      this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op))
     this.endEditing(noteId)
 
     return { recoveryKey: resolvedMasterKey.recoveryKey }
@@ -1142,10 +1181,10 @@ export class DefaultNoteRepository implements NoteRepository {
       const remote = mapRemoteChangeToLocalNote(change)
       if (remote.isLocked && !current?.isLocked) {
         if (current && current.syncStatus !== 'synced') return false
-        await this.localStore.putNoteWithOpReplacingNoteOps({
+        await this.withProtectedImages(change.noteId, () => this.localStore.putNoteWithOpReplacingNoteOps({
           ...remote,
           localRevision: Math.max(remote.localRevision, (current?.localRevision ?? 0) + 1),
-        })
+        }))
         this.writesSincePrune.delete(change.noteId)
       } else {
         await this.localStore.putNote(remote)
@@ -1179,7 +1218,8 @@ export class DefaultNoteRepository implements NoteRepository {
             updatedAt: this.nextNoteTime(existing), localRevision: existing.localRevision + 1,
           }
           const sealed = await this.encryptPlaintextNote(draft, existing, null, 'conflict')
-          await this.localStore.putNoteWithOpReplacingNoteOps(sealed, undefined, copy)
+          await this.withProtectedImages(noteId, () =>
+            this.localStore.putNoteWithOpReplacingNoteOps(sealed, undefined, copy))
           this.endEditing(noteId)
           this.writesSincePrune.delete(noteId)
         } else {

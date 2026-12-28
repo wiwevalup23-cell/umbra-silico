@@ -45,17 +45,6 @@ export async function createRepositories(
   const cryptoService = createCryptoService()
   const keyring = createKeyring(cryptoService)
 
-  const noteRepository = new DefaultNoteRepository({
-    automationEvents,
-    cryptoService,
-    keyring,
-    localStore: notesStore,
-    userId: parsedUserId,
-    deviceId: options.deviceId,
-    clock: options.clock,
-    idFactory: options.idFactory,
-  })
-
   const imageRepository = new DefaultImageRepository({
     localImagesStore: imagesStore,
     imageProcessor: options.imageProcessor ?? createImageProcessor(),
@@ -65,6 +54,18 @@ export async function createRepositories(
     userId: parsedUserId,
     deviceId: options.deviceId,
     clock: options.clock,
+  })
+
+  const noteRepository = new DefaultNoteRepository({
+    imageRepository,
+    automationEvents,
+    cryptoService,
+    keyring,
+    localStore: notesStore,
+    userId: parsedUserId,
+    deviceId: options.deviceId,
+    clock: options.clock,
+    idFactory: options.idFactory,
   })
 
   // Finish or roll back crash-interrupted image operations before any UI can

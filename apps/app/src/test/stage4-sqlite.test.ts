@@ -34,7 +34,7 @@ it.each(['addition', 'edit', 'ack', 'rename'])('rejects a stale SQLite folder ba
     }
     return commit(batch)
   })
-  await expect(repo.deleteFolder(folder)).rejects.toThrow('stale_library_snapshot')
+  await expect(repo.deleteFolder(folder)).rejects.toThrow('Folder contents changed during deletion. Please retry.')
   expect((await db.store.getNote(id))?.parentFolderId).toBe(folder)
   expect(await db.store.listFolders()).toHaveLength(1)
   expect(await db.store.listNoteOps(id)).toHaveLength(1)

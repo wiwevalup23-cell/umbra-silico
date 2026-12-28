@@ -34,7 +34,7 @@ export class DexieImagesStore implements LocalImagesStore {
       for (const row of rows) {
         const ownerLocked = known.has(row.noteId) ? protectedNotes.has(row.noteId) : null
         const prepared = !row.isEncrypted && row.encryption !== null
-        if (ownerLocked === null || prepared || staged.has(row.id)) {
+        if (ownerLocked === null || (ownerLocked && !row.isEncrypted) || prepared || staged.has(row.id)) {
           entries.push({ meta: rowToImageMeta(row), ownerLocked })
         }
       }

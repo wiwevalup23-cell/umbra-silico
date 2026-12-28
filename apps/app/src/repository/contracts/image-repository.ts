@@ -55,6 +55,8 @@ export interface ImageRepository {
   purgeNoteImages(noteId: NoteId): Promise<void>
   purgeExpiredImages(): Promise<number>
   recoverPendingImageOperations(): Promise<void>
+  /** Serialize the snapshot of notes and their renditions with lock transitions. */
+  withImageSnapshot?<T>(read: () => Promise<T>): Promise<T>
   readBackupImages(): Promise<BackupImagePayload[]>
   /** Adds images whose id is not present yet; existing ones are left alone. */
   restoreBackupImages(images: readonly BackupImagePayload[]): Promise<number>

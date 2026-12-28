@@ -88,7 +88,7 @@ export class SqliteImagesStore implements LocalImagesStore {
        left join (select id as ownerId, is_locked as ownerLocked from notes) owner
          on owner.ownerId = images.note_id
        where owner.ownerId is null
-          or (images.is_encrypted = 0 and images.encryption is not null)
+          or (images.is_encrypted = 0 and (images.encryption is not null or owner.ownerLocked = 1))
           or exists (select 1 from sync_state where key = 'images:staged:' || images.id)`,
     )
     return rows.map((row) => ({

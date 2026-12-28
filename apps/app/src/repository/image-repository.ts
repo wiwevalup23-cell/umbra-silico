@@ -43,7 +43,7 @@ export type DefaultImageRepositoryDependencies = {
   localNotesStore: Pick<
     LocalNotesStore,
     'getCryptoProfile' | 'setCryptoProfile' | 'getNote'
-  >
+  > & Partial<Pick<LocalNotesStore, 'getSyncState' | 'setSyncState'>>
   cryptoService?: CryptoService
   keyring?: Keyring
   userId: UserId | string
@@ -108,7 +108,57 @@ export class DefaultImageRepository implements ImageRepository {
     return liveQuery
   }
 
-  async importImage(input: ImportImageInput): Promise<ImportedImage> {
+  // Both adapters can span more than one transaction (and files on desktop).
+  // Serialize imports, restoration and backup with the final lock transition.
+  private imageTail: Promise<void> = Promise.resolve()
+
+  withImageSnapshot<T>(read: () => Promise<T>): Promise<T> {
+    const result = this.imageTail.then(read)
+    this.imageTail = result.then(() => undefined, () => undefined)
+    return result
+  }
+
+  async withProtectedImages(noteId: NoteId, write: () => Promise<void>): Promise<void> {
+    await this.withImageSnapshot(async () => {
+      const all = await this.store.listAllImagesForNote(noteId)
+      if (!all.length) return write()
+
+      // A peer can supply a locked note, never the local vault key. Stop the
+      // pull before advancing its cursor. A persistent flag also guards export
+      // across a restart while the original note is still explicitly open.
+      const marker = 'images:await-lock:' + noteId
+      const plain = all.some(meta => !meta.isEncrypted)
+      if (plain && this.keyring.getState(this.userId) !== 'unlocked') {
+        await this.notesStore.setSyncState?.(marker, '1')
+        throw new Error('Unlock the local vault or lock the note locally, then retry sync.')
+      }
+
+      // Promote before publication. A failed note write can leave protected
+      // tiers on an open note, but never the reverse. Retry is idempotent.
+      if (plain) {
+        const key = await this.requireCachedMasterKey()
+        try {
+          await this.preparePlaintextImages(noteId, key)
+          await this.assertPreparedImagesComplete(await this.store.listAllImagesForNote(noteId))
+        } catch (error) {
+          await this.rollbackPreparedNoteImagesLock(noteId)
+          throw error
+        }
+      }
+      await this.commitPreparedNoteImagesLock(noteId)
+      await write()
+      if (await this.notesStore.getSyncState?.(marker) === '1') {
+        await this.notesStore.setSyncState?.(marker, '0')
+      }
+    })
+    await this.invalidateNote(noteId)
+  }
+
+  importImage(input: ImportImageInput): Promise<ImportedImage> {
+    return this.withImageSnapshot(() => this.importExclusive(input))
+  }
+
+  private async importExclusive(input: ImportImageInput): Promise<ImportedImage> {
     const noteId = noteIdSchema.parse(input.noteId)
     const note = await this.notesStore.getNote(noteId)
 
@@ -227,6 +277,10 @@ export class DefaultImageRepository implements ImageRepository {
       }
 
       if (!meta.isEncrypted) {
+        // Older clients could close an owner without preparing attachments.
+        const owner = await this.notesStore.getNote(meta.noteId)
+        if (!owner || owner.isLocked || meta.encryption !== null ||
+          await this.notesStore.getSyncState?.('images:await-lock:' + meta.noteId) === '1') return null
         return blob
       }
 
@@ -394,10 +448,24 @@ export class DefaultImageRepository implements ImageRepository {
    * attachments out in the clear.
    */
   async readBackupImages(): Promise<BackupImagePayload[]> {
+    // In a partially promoted row isEncrypted may already be true while
+    // some active files still contain plaintext. Never export such a mixture.
+    const pending = await this.store.listImageRecoveryEntries()
+    if (pending.some(entry => entry.ownerLocked !== null)) {
+      throw new Error('Finish the pending image lock before creating a backup.')
+    }
     const all = await this.store.listAllImages()
+    const blocked = new Set(pending.map(entry => entry.meta.id))
+    const owners = new Set(all.filter(meta => !meta.isEncrypted).map(meta => meta.noteId))
+    for (const id of owners) {
+      if (await this.notesStore.getSyncState?.('images:await-lock:' + id) === '1') {
+        throw new Error('Unlock the local vault and retry sync before creating a backup.')
+      }
+    }
     const payloads: BackupImagePayload[] = []
 
     for (const meta of all) {
+      if (blocked.has(meta.id)) continue
       const tiers: Record<string, Uint8Array> = {}
 
       for (const tier of imageTierValues) {
@@ -416,7 +484,11 @@ export class DefaultImageRepository implements ImageRepository {
     return payloads
   }
 
-  async restoreBackupImages(images: readonly BackupImagePayload[]): Promise<number> {
+  restoreBackupImages(images: readonly BackupImagePayload[]): Promise<number> {
+    return this.withImageSnapshot(() => this.restoreExclusive(images))
+  }
+
+  private async restoreExclusive(images: readonly BackupImagePayload[]): Promise<number> {
     let restored = 0
 
     for (const image of images) {
@@ -424,6 +496,9 @@ export class DefaultImageRepository implements ImageRepository {
         continue
       }
 
+      if (!image.meta.isEncrypted && (await this.notesStore.getNote(image.meta.noteId))?.isLocked) {
+        throw new Error('Cannot restore plaintext images into a locked note.')
+      }
       for (const [tier, bytes] of Object.entries(image.tiers)) {
         await this.store.putImageBlob(
           image.meta.id,
@@ -461,6 +536,7 @@ export class DefaultImageRepository implements ImageRepository {
   }
 
   async recoverPendingImageOperations(): Promise<void> {
+    const legacy = new Set<NoteId>()
     const pending = new Map<NoteId, LocalImageMeta[]>()
     const rollback: LocalImageMeta[] = []
     const orphans: ImageId[] = []
@@ -468,6 +544,9 @@ export class DefaultImageRepository implements ImageRepository {
     for (const { meta, ownerLocked } of entries) {
       if (ownerLocked === null) {
         orphans.push(meta.id)
+      } else if (ownerLocked && !meta.isEncrypted && meta.encryption === null) {
+        // No key at cold startup: withhold reads/exports until unlockSweep.
+        legacy.add(meta.noteId)
       } else if (ownerLocked || meta.isEncrypted) {
         // Keep the validation barrier per note. A missing tier must stop
         // promotion before the first sibling's metadata changes.
@@ -484,6 +563,9 @@ export class DefaultImageRepository implements ImageRepository {
       entries.filter((entry) => entry.ownerLocked !== null).map((entry) => entry.meta.id),
     )
 
+    if (this.keyring.getState(this.userId) === 'unlocked') {
+      for (const id of legacy) await this.lockNoteImages(id)
+    }
     for (const id of orphans) {
       try {
         await this.store.hardDeleteImage(id)

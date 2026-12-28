@@ -89,13 +89,13 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
     void this.refresh()
   }
 
-  async refresh(): Promise<void> {
+  async refresh(load: () => Promise<TValue> = this.loadSnapshot, onAccepted?: () => void): Promise<void> {
     if (this.disposed) {
       return
     }
 
     const version = ++this.refreshVersion
-    const nextSnapshot = await this.loadSnapshot()
+    const nextSnapshot = await load()
 
     // A dispose that landed while the snapshot was loading has to win,
     // otherwise a released query would still notify listeners it dropped.
@@ -103,6 +103,7 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
       return
     }
 
+    onAccepted?.()
     const nextSignature = this.signature(nextSnapshot)
     const wasLoading = this.isLoading
     this.isLoading = false

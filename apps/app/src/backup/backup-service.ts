@@ -77,6 +77,14 @@ export async function createBackup(
   dependencies: BackupDependencies,
   options: CreateBackupOptions = {},
 ): Promise<BackupBundle> {
+  const read = () => readConsistentBackup(dependencies, options)
+  return dependencies.imageRepository?.withImageSnapshot?.(read) ?? read()
+}
+
+async function readConsistentBackup(
+  dependencies: BackupDependencies,
+  options: CreateBackupOptions,
+): Promise<BackupBundle> {
   const { cryptoProfile, folders, notes } =
     await dependencies.noteRepository.readBackupData()
   const includeImages = options.includeImages ?? true
@@ -102,6 +110,11 @@ export async function restoreBackup(
   value: unknown,
 ): Promise<RestoreBackupReport> {
   const bundle = parseBackupBundle(value)
+  // Reject an inconsistent legacy export before inserting even its first note.
+  const locked = new Set(bundle.notes.filter(note => note.isLocked).map(note => note.id))
+  if (bundle.images.some(({ meta }) => locked.has(meta.noteId) && !meta.isEncrypted)) {
+    throw new Error('Backup has unprotected images for a locked note. Repair it on the source device first.')
+  }
   const report = await dependencies.noteRepository.restoreBackupData({
     cryptoProfile: bundle.cryptoProfile,
     folders: bundle.folders,
