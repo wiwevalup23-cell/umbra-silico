@@ -129,7 +129,8 @@ def run(mode):
         for key in ['DBUS_SESSION_BUS_ADDRESS', 'WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY']:
             env.pop(key, None)
         env.update(GDK_BACKEND='x11', LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_A11Y_BUS_ADDRESS='',
-                   NO_AT_BRIDGE='1', GSETTINGS_BACKEND='memory', GIO_USE_VFS='local')
+                   NO_AT_BRIDGE='1', GSETTINGS_BACKEND='memory', GIO_USE_VFS='local',
+                   MESA_SHADER_CACHE_DISABLE='true')
         dist = root / 'dist'
         shutil.copytree('dist', dist)
         index = dist / 'index.html'
@@ -150,8 +151,16 @@ def run(mode):
             subprocess.run(['cargo', 'build', '--locked', '--offline', '--features',
                             'tauri/custom-protocol'], cwd=src, env=build, check=True)
             target = cache / 'debug' / 'umbra-silico'
-        subprocess.run(['dbus-run-session', '--', 'xvfb-run', '-a', sys.executable,
-                        __file__, '_isolated', mode, str(target)], env=env, check=True, timeout=90)
+        try:
+            subprocess.run(['xvfb-run', '-a', 'dbus-run-session', '--', sys.executable,
+                            __file__, '_isolated', mode, str(target)], env=env, check=True, timeout=90)
+        finally:
+            # Remove the instrumented executable, retaining only compiled dependencies.
+            if mode == 'native':
+                subprocess.run(['cargo', 'clean', '--offline', '-p', 'umbra-silico'],
+                               cwd=src, env=build, check=True)
+            # Let the last WebKit helper exit before removing its XDG directories.
+            time.sleep(0.5)
 
 
 if __name__ == '__main__':
