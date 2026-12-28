@@ -30,5 +30,10 @@ for args in [
     ["ls-files", "-z", "--others", "--exclude-standard"],
 ]:
     paths.update(filter(None, git(*args).split("\0")))
-require(all(any(Path(p).match(a) for a in allowed) for p in paths), "Вне этапов 4–8 " + str(sorted(paths - allowed)))
+# Relative Path.match also accepts a matching suffix, e.g. nested/STATUS.md.
+outside = sorted(p for p in paths if not any(
+    len(Path(p).parts) == len(Path(pattern).parts) and Path(p).match(pattern)
+    for pattern in allowed
+))
+require(not outside, "Вне этапов 4–8 " + str(outside))
 print(branch, base[:7], "границы соблюдены, файлов", len(paths))
