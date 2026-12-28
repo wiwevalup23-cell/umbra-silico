@@ -14,6 +14,7 @@ import { createDexieDatabase, type SiliconDexieDatabase } from '@/local-store/de
 import {
   assertOperation,
   automationEventToRow,
+  compareOperationIds,
   cryptoProfileToRow,
   folderToRow,
   noteToRow,
@@ -143,7 +144,8 @@ export class DexieNotesStore implements LocalNotesStore {
       if (!current) return []
       const rows = await opHistory.where('noteId').equals(id).toArray()
       return rows.filter((row) => !current.isLocked || row.isLocked)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.localRevision - a.localRevision)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) ||
+          b.localRevision - a.localRevision || compareOperationIds(a.opId, b.opId))
         .map((row) => noteVersionSchema.parse({
           ...row, changeType: row.type, isCurrent: current.lastOpId === row.opId,
         }))

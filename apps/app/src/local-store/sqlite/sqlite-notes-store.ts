@@ -603,7 +603,10 @@ export class SqliteNotesStore implements LocalNotesStore {
        from note_ops o join notes n on n.id = o.note_id
        where o.note_id = $1
          and (n.is_locked = 0 or json_type(o.payload, '$.note.isLocked') = 'true')
-       order by o.created_at desc, json_extract(o.payload, '$.note.localRevision') desc`, [id],
+       order by o.created_at desc,
+                case when json_type(o.payload, '$.note.localRevision') in ('integer', 'real')
+                     then json_extract(o.payload, '$.note.localRevision') else -1 end desc,
+                o.op_id collate binary asc`, [id],
     )
     return rows.map((row) => noteVersionSchema.parse({
       ...row, noteId: id, isCurrent: Boolean(row.isCurrent), isLocked: Boolean(row.isLocked),

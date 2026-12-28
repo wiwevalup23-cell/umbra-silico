@@ -327,6 +327,17 @@ function snapshotRevision(operation: SyncOperation): number {
   return typeof revision === 'number' ? revision : -1
 }
 
+// Match SQLite's BINARY order on UTF-8 identifiers, independent of locale.
+// Comparing UTF-16 code units directly would put some emoji before BMP characters.
+export function compareOperationIds(left: string, right: string): number {
+  const length = Math.min(left.length, right.length)
+  for (let i = 0; i < length; i++) {
+    const difference = left.codePointAt(i)! - right.codePointAt(i)!
+    if (difference) return difference
+  }
+  return left.length - right.length
+}
+
 /**
  * Input is already in timestamp order. Only legacy ties need the revision in
  * the payload. Include the whole last tie before slicing a pending batch.
@@ -346,7 +357,8 @@ export function orderedOperations(
     } else {
       const group = rows.slice(i, end).map(rowToOperation)
       group.sort((a, b) => a.noteId.localeCompare(b.noteId) ||
-        sign * (snapshotRevision(a) - snapshotRevision(b)))
+        sign * (snapshotRevision(a) - snapshotRevision(b)) ||
+        compareOperationIds(a.opId, b.opId))
       for (const op of group) {
         if (result.length === limit) break
         result.push(op)

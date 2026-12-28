@@ -1,24 +1,11 @@
-import 'fake-indexeddb/auto'
-
-import Dexie from 'dexie'
-import { describe, expect, it } from 'vitest'
-import type {
-  LocalNotesStore,
-  StoredAutomationEventRow,
-  StoredCryptoProfileRow,
-  StoredFolderRow,
-  StoredNoteRow,
-  StoredSyncOperationRow,
-  StoredSyncStateRow,
-} from '@/local-store/contracts'
-import { createDexieDatabase } from '@/local-store/dexie/dexie-db'
-import { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
-import type {
-  SqlBindValue,
-  SqlDatabase,
-  SqlQueryResult,
-  SqlStatement,
-} from '@/local-store/sqlite/sqlite-driver'
+// @vitest-environment node
+/// <reference types="node" />
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { createChatDocumentFromMessages, parseChatMessages } from '@/chat'
+import { withTransactions, type SqlBindValue } from '@/local-store/sqlite/sqlite-driver'
+import { engines, openLibrary } from './stage4-harness'
+import { mapLocalNoteToSyncPayload } from '@/repository/mappers/local-note-mapper'
 import {
   createSqliteNotesStore,
   initializeSqliteNotesStore,
@@ -37,14 +24,6 @@ import {
   type PlaintextLocalNote,
   type SyncOperation,
 } from '@/shared/contracts'
-
-type StoreHarness = {
-  name: string
-  create(): Promise<{
-    store: LocalNotesStore
-    cleanup(): Promise<void>
-  }>
-}
 
 const now = '2026-07-03T00:00:00.000Z'
 const later = '2026-07-03T00:01:00.000Z'
@@ -146,436 +125,26 @@ function makeOperation(
   }
 }
 
-function cloneMap<TKey, TValue>(map: Map<TKey, TValue>) {
-  return new Map(
-    [...map.entries()].map(([key, value]) => [
-      key,
-      JSON.parse(JSON.stringify(value)) as TValue,
-    ]),
-  )
-}
-
-class MemorySqlDatabase implements SqlDatabase {
-  private automationEvents = new Map<string, StoredAutomationEventRow>()
-  private notes = new Map<string, StoredNoteRow>()
-  private folders = new Map<string, StoredFolderRow>()
-  private noteOps = new Map<string, StoredSyncOperationRow>()
-  private syncState = new Map<string, StoredSyncStateRow>()
-  private cryptoProfiles = new Map<string, StoredCryptoProfileRow>()
-  private transactionSnapshot: {
-    automationEvents: Map<string, StoredAutomationEventRow>
-    cryptoProfiles: Map<string, StoredCryptoProfileRow>
-    folders: Map<string, StoredFolderRow>
-    notes: Map<string, StoredNoteRow>
-    noteOps: Map<string, StoredSyncOperationRow>
-    syncState: Map<string, StoredSyncStateRow>
-  } | null = null
-  transactionCount = 0
-
-  async executeTransaction(statements: SqlStatement[]): Promise<void> {
-    this.transactionCount += 1
-    await this.execute('begin immediate')
-    try {
-      for (const statement of statements) {
-        await this.execute(statement.query, statement.bindValues)
-      }
-      await this.execute('commit')
-    } catch (error) {
-      await this.execute('rollback')
-      throw error
-    }
-  }
-
-  async execute(query: string, bindValues: SqlBindValue[] = []): Promise<SqlQueryResult> {
-    const normalized = query.trim().toLowerCase()
-
-    if (
-      normalized.startsWith('create table') ||
-      normalized.startsWith('create trigger') ||
-      normalized.startsWith('create index') ||
-      normalized.startsWith('alter table')
-    ) {
-      return { rowsAffected: 0 }
-    }
-
-    if (normalized === 'begin immediate') {
-      this.transactionSnapshot = {
-        automationEvents: cloneMap(this.automationEvents),
-        cryptoProfiles: cloneMap(this.cryptoProfiles),
-        folders: cloneMap(this.folders),
-        notes: cloneMap(this.notes),
-        noteOps: cloneMap(this.noteOps),
-        syncState: cloneMap(this.syncState),
-      }
-      return { rowsAffected: 0 }
-    }
-
-    if (normalized === 'commit') {
-      this.transactionSnapshot = null
-      return { rowsAffected: 0 }
-    }
-
-    if (normalized === 'rollback') {
-      if (this.transactionSnapshot) {
-        this.notes = this.transactionSnapshot.notes
-        this.folders = this.transactionSnapshot.folders
-        this.noteOps = this.transactionSnapshot.noteOps
-        this.syncState = this.transactionSnapshot.syncState
-        this.cryptoProfiles = this.transactionSnapshot.cryptoProfiles
-        this.automationEvents = this.transactionSnapshot.automationEvents
-        this.transactionSnapshot = null
-      }
-      return { rowsAffected: 0 }
-    }
-
-    if (normalized.startsWith('insert into notes')) {
-      const row: StoredNoteRow = {
-        id: String(bindValues[0]),
-        userId: String(bindValues[1]),
-        schemaVersion: Number(bindValues[2]),
-        title: bindValues[3] === null ? null : String(bindValues[3]),
-        preview: bindValues[4] === null ? null : String(bindValues[4]),
-        isLocked: Number(bindValues[5]) === 1 ? 1 : 0,
-        document: bindValues[6] === null ? null : String(bindValues[6]),
-        encryptedPayload: bindValues[7] === null ? null : String(bindValues[7]),
-        encryption: bindValues[8] === null ? null : String(bindValues[8]),
-        createdAt: String(bindValues[9]),
-        updatedAt: String(bindValues[10]),
-        deletedAt: bindValues[11] === null ? null : String(bindValues[11]),
-        parentFolderId: bindValues[12] === null ? null : String(bindValues[12]),
-        localRevision: Number(bindValues[13]),
-        remoteRevision: bindValues[14] === null ? null : Number(bindValues[14]),
-        baseRemoteRevision: bindValues[15] === null ? null : Number(bindValues[15]),
-        syncStatus: String(bindValues[16]),
-        lastOpId: bindValues[17] === null ? null : String(bindValues[17]),
-        deviceId: String(bindValues[18]),
-        properties: bindValues[19] === null || bindValues[19] === undefined
-          ? null
-          : String(bindValues[19]),
-        searchText: bindValues[20] === null || bindValues[20] === undefined
-          ? null
-          : String(bindValues[20]),
-      }
-
-      this.notes.set(row.id, row)
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('insert into folders')) {
-      const row: StoredFolderRow = {
-        id: String(bindValues[0]),
-        userId: String(bindValues[1]),
-        name: String(bindValues[2]),
-        parentFolderId: bindValues[3] === null ? null : String(bindValues[3]),
-        sortIndex: Number(bindValues[4]),
-        createdAt: String(bindValues[5]),
-        updatedAt: String(bindValues[6]),
-        deletedAt: bindValues[7] === null ? null : String(bindValues[7]),
-        localRevision: Number(bindValues[8]),
-        syncStatus: String(bindValues[9]),
-        deviceId: String(bindValues[10]),
-      }
-
-      this.folders.set(row.id, row)
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('update folders')) {
-      const id = String(bindValues[2])
-      const row = this.folders.get(id)
-
-      if (!row) {
-        return { rowsAffected: 0 }
-      }
-
-      this.folders.set(id, {
-        ...row,
-        deletedAt: String(bindValues[0]),
-        updatedAt: String(bindValues[0]),
-        syncStatus: String(bindValues[1]),
-      })
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('update notes')) {
-      const id = String(bindValues[2])
-      const row = this.notes.get(id)
-
-      if (!row) {
-        return { rowsAffected: 0 }
-      }
-
-      this.notes.set(id, {
-        ...row,
-        deletedAt: String(bindValues[0]),
-        syncStatus: String(bindValues[1]),
-      })
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('insert into note_ops')) {
-      const row: StoredSyncOperationRow = {
-        opId: String(bindValues[0]),
-        noteId: String(bindValues[1]),
-        userId: String(bindValues[2]),
-        deviceId: String(bindValues[3]),
-        type: String(bindValues[4]),
-        payload: String(bindValues[5]),
-        baseRemoteRevision: bindValues[6] === null ? null : Number(bindValues[6]),
-        createdAt: String(bindValues[7]),
-        attemptCount: Number(bindValues[8]),
-        lastError: bindValues[9] === null ? null : String(bindValues[9]),
-        status: String(bindValues[10]),
-      }
-
-      if (this.noteOps.has(row.opId)) {
-        throw new Error(`duplicate op ${row.opId}`)
-      }
-
-      this.noteOps.set(row.opId, row)
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('delete from note_ops')) {
-      const noteId = String(bindValues[0])
-      let rowsAffected = 0
-
-      for (const [opId, row] of this.noteOps) {
-        if (row.noteId === noteId) {
-          this.noteOps.delete(opId)
-          rowsAffected += 1
-        }
-      }
-
-      return { rowsAffected }
-    }
-
-    if (normalized.startsWith('delete from notes')) {
-      const id = String(bindValues[0])
-      const rowsAffected = this.notes.delete(id) ? 1 : 0
-      return { rowsAffected }
-    }
-
-    if (normalized.startsWith('update note_ops') && normalized.includes('last_error = null')) {
-      const opId = String(bindValues[1])
-      const row = this.noteOps.get(opId)
-
-      if (!row) {
-        return { rowsAffected: 0 }
-      }
-
-      this.noteOps.set(opId, {
-        ...row,
-        status: String(bindValues[0]),
-        lastError: null,
-      })
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('update note_ops')) {
-      const opId = String(bindValues[2])
-      const row = this.noteOps.get(opId)
-
-      if (!row) {
-        return { rowsAffected: 0 }
-      }
-
-      this.noteOps.set(opId, {
-        ...row,
-        status: String(bindValues[0]),
-        lastError: String(bindValues[1]),
-        attemptCount: row.attemptCount + 1,
-      })
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('delete from sync_state')) {
-      return { rowsAffected: this.syncState.delete(String(bindValues[0])) ? 1 : 0 }
-    }
-
-    if (normalized.startsWith('insert into sync_state')) {
-      this.syncState.set(String(bindValues[0]), {
-        key: String(bindValues[0]),
-        value: String(bindValues[1]),
-        updatedAt: String(bindValues[2]),
-      })
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('insert into crypto_profiles')) {
-      const row: StoredCryptoProfileRow = {
-        userId: String(bindValues[0]),
-        version: Number(bindValues[1]),
-        kdf: String(bindValues[2]),
-        salt: String(bindValues[3]),
-        wrappedMasterKey: String(bindValues[4]),
-        wrapNonce: String(bindValues[5]),
-        updatedAt: String(bindValues[6]),
-        recovery:
-          bindValues[7] === null || bindValues[7] === undefined
-            ? null
-            : String(bindValues[7]),
-      }
-
-      this.cryptoProfiles.set(row.userId, row)
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('insert into automation_events')) {
-      const row: StoredAutomationEventRow = {
-        id: String(bindValues[0]),
-        userId: String(bindValues[1]),
-        noteId: bindValues[2] === null ? null : String(bindValues[2]),
-        eventType: String(bindValues[3]),
-        payload: String(bindValues[4]),
-        createdAt: String(bindValues[5]),
-        deliveredAt: bindValues[6] === null ? null : String(bindValues[6]),
-      }
-
-      this.automationEvents.set(row.id, row)
-      return { rowsAffected: 1 }
-    }
-
-    if (normalized.startsWith('update automation_events')) {
-      const eventId = String(bindValues[1])
-      const row = this.automationEvents.get(eventId)
-
-      if (!row) {
-        return { rowsAffected: 0 }
-      }
-
-      this.automationEvents.set(eventId, {
-        ...row,
-        deliveredAt: String(bindValues[0]),
-      })
-      return { rowsAffected: 1 }
-    }
-
-    throw new Error(`Unsupported SQL execute: ${query}`)
-  }
-
-  async select<TRow extends Record<string, unknown>>(
-    query: string,
-    bindValues: SqlBindValue[] = [],
-  ): Promise<TRow[]> {
-    const normalized = query.trim().toLowerCase()
-
-    if (normalized.includes('from notes') && normalized.includes('where deleted_at is null')) {
-      return [...this.notes.values()]
-        .filter((row) => row.deletedAt === null)
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-        .map((row) => JSON.parse(JSON.stringify(row)) as TRow)
-    }
-
-    if (normalized === 'pragma table_info(notes)') {
-      return [
-        { name: 'id' },
-        { name: 'parent_folder_id' },
-      ] as unknown as TRow[]
-    }
-
-    if (normalized === 'pragma table_info(crypto_profiles)') {
-      // Reported without `recovery` so initialization exercises the migration.
-      return [{ name: 'user_id' }] as unknown as TRow[]
-    }
-
-    if (normalized.includes('from folders') && normalized.includes('where deleted_at is null')) {
-      return [...this.folders.values()]
-        .filter((row) => row.deletedAt === null)
-        .sort((left, right) => {
-          const sortDiff = left.sortIndex - right.sortIndex
-          return sortDiff === 0 ? left.name.localeCompare(right.name) : sortDiff
-        })
-        .map((row) => JSON.parse(JSON.stringify(row)) as TRow)
-    }
-
-    if (
-      normalized.includes('from notes') &&
-      normalized.includes('where deleted_at is not null')
-    ) {
-      return [...this.notes.values()]
-        .filter((row) => row.deletedAt !== null)
-        .sort((left, right) =>
-          (right.deletedAt ?? '').localeCompare(left.deletedAt ?? ''),
-        )
-        .map((row) => JSON.parse(JSON.stringify(row)) as TRow)
-    }
-
-    if (normalized.includes('from notes') && normalized.includes('where id = $1')) {
-      const row = this.notes.get(String(bindValues[0]))
-      return row ? [JSON.parse(JSON.stringify(row)) as TRow] : []
-    }
-
-    if (normalized.includes('from note_ops') && normalized.includes('where status = $1')) {
-      if (normalized.startsWith('select count(*) as total')) {
-        const total = [...this.noteOps.values()].filter((row) => row.status === bindValues[0]).length
-        return [{ total }] as unknown as TRow[]
-      }
-      const limit = Number(bindValues[1])
-      return [...this.noteOps.values()]
-        .filter((row) => row.status === bindValues[0])
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-        .slice(0, limit)
-        .map((row) => JSON.parse(JSON.stringify(row)) as TRow)
-    }
-
-    if (normalized.includes('from sync_state')) {
-      const row = this.syncState.get(String(bindValues[0]))
-      return row ? ([{ value: row.value }] as unknown as TRow[]) : []
-    }
-
-    if (normalized.includes('from crypto_profiles')) {
-      const row = this.cryptoProfiles.get(String(bindValues[0]))
-      return row ? [JSON.parse(JSON.stringify(row)) as TRow] : []
-    }
-
-    if (normalized.includes('from automation_events')) {
-      const limit = Number(bindValues[0])
-      return [...this.automationEvents.values()]
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-        .slice(0, limit)
-        .map((row) => JSON.parse(JSON.stringify(row)) as TRow)
-    }
-
-    throw new Error(`Unsupported SQL select: ${query}`)
-  }
-}
-
-const harnesses: StoreHarness[] = [
-  {
-    name: 'DexieNotesStore',
-    async create() {
-      const databaseName = `silicon_nostalgia_contract_${crypto.randomUUID()}`
-      const database = createDexieDatabase(databaseName)
-      const store = new DexieNotesStore({ database })
-
-      return {
-        store,
-        async cleanup() {
-          database.close()
-          await Dexie.delete(databaseName)
-        },
-      }
+// Real SQLite for schema inspection and transaction delegation tests.
+// The shared contract below uses the same isolated stores as the integration tests.
+function sqliteDatabase() {
+  const db = new DatabaseSync(':memory:')
+  onTestFinished(() => db.close())
+  const bindings = (values: SqlBindValue[]) =>
+    Object.fromEntries(values.map((value, index) => ['$' + (index + 1), value]))
+  const database = withTransactions({
+    async execute(query, values = []) {
+      return { rowsAffected: Number(db.prepare(query).run(bindings(values)).changes) }
     },
-  },
-  {
-    name: 'SqliteNotesStore',
-    async create() {
-      const database = new MemorySqlDatabase()
-      await initializeSqliteNotesStore(database)
-
-      return {
-        store: createSqliteNotesStore(database),
-        async cleanup() {
-          await Promise.resolve()
-        },
-      }
+    async select<T extends Record<string, unknown>>(query: string, values: SqlBindValue[] = []) {
+      return db.prepare(query).all(bindings(values)) as T[]
     },
-  },
-]
+  })
+  return { db, database }
+}
 
 it('keeps SQLite notes readable after the store is recreated on the same database', async () => {
-  const database = new MemorySqlDatabase()
+  const { database } = sqliteDatabase()
   await initializeSqliteNotesStore(database)
 
   const firstSession = createSqliteNotesStore(database)
@@ -597,9 +166,10 @@ it('keeps SQLite notes readable after the store is recreated on the same databas
 })
 
 it('delegates note and outbox writes to one database transaction', async () => {
-  const database = new MemorySqlDatabase()
+  const { database } = sqliteDatabase()
   await initializeSqliteNotesStore(database)
   const store = createSqliteNotesStore(database)
+  const commit = vi.spyOn(database, 'executeTransaction')
   const note = makeNote('note_native_transaction', 'Native transaction')
 
   await store.putNoteWithOp(
@@ -607,73 +177,189 @@ it('delegates note and outbox writes to one database transaction', async () => {
     makeOperation('op_native_transaction', note.id, 'note.create'),
   )
 
-  expect(database.transactionCount).toBe(1)
+  expect(commit).toHaveBeenCalledTimes(1)
   expect(await store.getNote(note.id)).toMatchObject({ title: 'Native transaction' })
   expect(await store.listPendingOps(10)).toHaveLength(1)
 })
 
 it('migrates legacy note columns before creating dependent SQLite indexes', async () => {
-  const columns = new Set(['id'])
-  const executed: string[] = []
-  const database: SqlDatabase = {
-    async execute(query) {
-      const normalized = query.trim().toLowerCase()
-      executed.push(normalized)
-
-      if (
-        normalized.startsWith('create index') &&
-        normalized.includes('parent_folder_id') &&
-        !columns.has('parent_folder_id')
-      ) {
-        throw new Error('no such column: parent_folder_id')
-      }
-
-      if (normalized === 'alter table notes add column parent_folder_id text') {
-        columns.add('parent_folder_id')
-      }
-
-      if (normalized === 'alter table notes add column properties text') {
-        columns.add('properties')
-      }
-
-      return { rowsAffected: 0 }
-    },
-    async select<TRow extends Record<string, unknown>>(query: string) {
-      const normalized = query.trim().toLowerCase()
-
-      if (normalized === 'pragma table_info(notes)') {
-        return [...columns].map((name) => ({ name })) as unknown as TRow[]
-      }
-
-      if (normalized === 'pragma table_info(crypto_profiles)') {
-        return [{ name: 'user_id' }] as unknown as TRow[]
-      }
-
-      throw new Error(`Unsupported SQL select: ${query}`)
-    },
-  }
+  const { db, database } = sqliteDatabase()
+  await initializeSqliteNotesStore(database)
+  const note = makeNote('legacy', 'Old progress')
+  await createSqliteNotesStore(database).putNote(note)
+  db.exec(`
+    drop index notes_parent_folder_idx;
+    alter table notes drop column parent_folder_id;
+    alter table notes drop column properties;
+    alter table notes drop column search_text;
+    alter table crypto_profiles drop column recovery;
+  `)
 
   await initializeSqliteNotesStore(database)
-
-  const parentMigration = executed.indexOf(
-    'alter table notes add column parent_folder_id text',
-  )
-  const propertiesMigration = executed.indexOf(
-    'alter table notes add column properties text',
-  )
-  const parentIndex = executed.findIndex(
-    (query) => query.startsWith('create index') && query.includes('parent_folder_id'),
-  )
-
-  expect(parentMigration).toBeGreaterThanOrEqual(0)
-  expect(propertiesMigration).toBeGreaterThanOrEqual(0)
-  expect(parentIndex).toBeGreaterThan(parentMigration)
-  expect(parentIndex).toBeGreaterThan(propertiesMigration)
+  const columns = db.prepare('pragma table_info(notes)').all().map((row) => row.name)
+  expect(columns).toEqual(expect.arrayContaining(['parent_folder_id', 'properties', 'search_text']))
+  expect(db.prepare('pragma index_info(notes_parent_folder_idx)').all())
+    .toMatchObject([{ name: 'parent_folder_id' }])
+  expect(db.prepare('pragma table_info(crypto_profiles)').all().map((row) => row.name)).toContain('recovery')
+  const restored = createSqliteNotesStore(database)
+  expect(await restored.getNote(note.id)).toMatchObject({ title: note.title, parentFolderId: null })
+  expect(await restored.searchNoteIds('preview')).toEqual([note.id])
 })
 
-describe.each(harnesses)('$name contract', (harness) => {
+describe.each(engines)('%s LocalNotesStore contract', (engine) => {
+  async function openStore() {
+    const { store, close } = await openLibrary(engine)
+    onTestFinished(close)
+    return store
+  }
+
+  it('orders full and projected history by timestamp, revision, then ascending operation id', async () => {
+    const store = await openStore()
+    const note = makeNote('ties', 'Current')
+    const current = operationIdSchema.parse('op_z')
+    await store.putNote({ ...note, localRevision: 4, lastOpId: current })
+    for (const [id, revision, time] of [
+      ['op_z', 4, later], ['op_b', 4, later], ['op_A', 4, later],
+      ['op_💾', 4, later], ['op_\uE000', 4, later],
+      ['op_1', 3, later], ['op_old', 10, now],
+    ] as const) {
+      const op = makeOperation(id, note.id)
+      await store.enqueueOp({
+        ...op, createdAt: time,
+        payload: mapLocalNoteToSyncPayload({
+          ...note, title: id, localRevision: revision, lastOpId: op.opId,
+        }),
+      })
+    }
+    // Include a supplementary character whose UTF-16 and UTF-8 orders differ.
+    const expected = ['op_A', 'op_b', 'op_z', 'op_\uE000', 'op_💾', 'op_1', 'op_old']
+    const versions = await store.listVersions(note.id)
+    expect.soft(versions.map((row) => row.opId)).toEqual(expected)
+    expect.soft((await store.listNoteOps(note.id)).map((row) => row.opId)).toEqual(expected)
+    expect.soft((await store.listPendingOps(3)).map((row) => row.opId)).toEqual(['op_old', 'op_1', 'op_A'])
+    expect(versions.filter((row) => row.isCurrent).map((row) => row.opId)).toEqual([current])
+    expect(await store.getNoteOp(note.id, current)).toMatchObject({ opId: current })
+    expect(await store.getNoteOp(noteIdSchema.parse('other'), current)).toBeNull()
+    await store.deleteOps([current])
+    expect(await store.getNoteOp(note.id, current)).toBeNull()
+    expect(await store.listNoteOpSummaries(note.id)).toHaveLength(expected.length - 1)
+    expect((await store.listVersions(note.id)).some((row) => row.isCurrent)).toBe(false)
+  })
+
+  it('preserves folder membership and history when a batch is stale, then applies a fresh batch', async () => {
+    const store = await openStore()
+    const folder = makeFolder('parent', 'Inbox')
+    const child = makeFolder('child', 'Child', folder.id)
+    const note = { ...makeNote('entry', 'Ёлка 100%_тест'), parentFolderId: folder.id }
+    await store.insertBackupBatch({ folders: [folder, child], notes: [note], cryptoProfile: null })
+    expect(await store.listFolderNotes(folder.id)).toEqual([note])
+    expect(await store.searchNoteIds('ЁЛКа 100%_')).toEqual([note.id])
+    expect(await store.searchNoteIds('100%_другой')).toEqual([])
+    expect(await store.listNotes([])).toEqual([])
+    expect(await store.listNotes([note.id, note.id])).toHaveLength(1)
+    await expect(store.deleteFolderBatch({ folder, children: [], moves: [], deletedAt })).rejects.toThrow()
+    expect(await store.listFolderNotes(folder.id)).toEqual([note])
+    expect(await store.listVersions(note.id)).toEqual([])
+    const op = makeOperation('move', note.id)
+    const moved = {
+      ...note, localRevision: note.localRevision + 1, lastOpId: op.opId,
+      parentFolderId: null, updatedAt: later,
+    }
+    await store.deleteFolderBatch({
+      folder, deletedAt,
+      children: [{ ...child, localRevision: child.localRevision + 1, parentFolderId: null, updatedAt: deletedAt }],
+      moves: [{ note: moved, op: { ...op, createdAt: later, payload: mapLocalNoteToSyncPayload(moved) } }],
+    })
+    expect(await store.listFolderNotes(folder.id)).toEqual([])
+    expect(await store.listFolders()).toMatchObject([{ id: child.id, parentFolderId: null }])
+    expect(await store.getNote(note.id)).toEqual(moved)
+    expect(await store.listVersions(note.id)).toMatchObject([{ opId: op.opId, isCurrent: true }])
+    expect((await store.listLibraryIds()).folders.sort()).toEqual([child.id, folder.id])
+    await expect(store.insertBackupBatch({
+      folders: [makeFolder('duplicate', 'Rollback')], notes: [note], cryptoProfile: null,
+    })).rejects.toThrow()
+    expect(await store.getNote(note.id)).toEqual(moved)
+    expect((await store.listLibraryIds()).folders.sort()).toEqual([child.id, folder.id])
+  })
+
+  it('keeps full chat history and backups when reading a window and reversing storage', async () => {
+    const store = await openStore()
+    const document = createChatDocumentFromMessages(Array.from({ length: 205 }, (_, i) => ({
+      id: 'msg_' + i, createdAt: now,
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Сообщение ' + i }] }],
+    })))
+    const note = createDraftLocalNote({
+      id: noteIdSchema.parse('chat'), userId, deviceId, now, document,
+      properties: { kind: 'chat', tags: [], markers: [], status: 'none' },
+    })
+    const op = { ...makeOperation('chat_op', note.id), payload: mapLocalNoteToSyncPayload(note) }
+    await store.putNoteWithOp(note, op)
+    const tail = await store.getWorkspaceNote(note.id, 100)
+    expect(tail?.total).toBe(205)
+    expect(parseChatMessages(tail!.note.document!).map((message) => message.id))
+      .toEqual(Array.from({ length: 100 }, (_, i) => 'msg_' + (i + 105)))
+    for (const mode of ['inline', 'paged'] as const) {
+      await store.migrateChatStorage(note.id, mode)
+      expect(await store.readChatPage(note.id, 2)).toEqual(document.content.content![2])
+      expect(await store.readChatPage(note.id, 3)).toBeNull()
+      expect(await store.getNote(note.id)).toEqual(note)
+      expect(await store.listAllNotes()).toEqual([note])
+      expect(await store.getNoteOp(note.id, op.opId)).toEqual(op)
+      expect(await store.listPendingOps(1)).toEqual([op])
+    }
+  })
+
+  it('rolls back a colliding conflict copy and holds pending edits until the remote lock is applied', async () => {
+    const store = await openStore()
+    const note = makeNote('draft', 'Local draft')
+    const op = makeOperation('draft_op', note.id)
+    const existing = makeNote('existing', 'Unrelated')
+    await store.putNoteWithOp(note, op)
+    await store.putNote(existing)
+    const conflict = { ...note, syncStatus: 'conflict' as const }
+    await expect(store.putConflict(conflict, lockedVersionOf(existing))).rejects.toThrow()
+    expect(await store.getNote(note.id)).toEqual(note)
+    expect(await store.getNote(existing.id)).toEqual(existing)
+    expect(await store.isOpPending(op.opId)).toBe(true)
+
+    const copy = lockedVersionOf(makeNote('copy', 'Peer'))
+    await store.putConflict(conflict, copy)
+    expect(await store.getNote(note.id)).toEqual(conflict)
+    expect(await store.getNote(copy.id)).toEqual(copy)
+    expect(await store.isOpPending(op.opId)).toBe(false)
+    expect(await store.listPendingOps(1)).toEqual([])
+    expect(await store.getNoteOp(note.id, op.opId)).toEqual(op)
+
+    await store.putNoteWithOpReplacingNoteOps(lockedVersionOf(note))
+    expect(await store.getNoteOp(note.id, op.opId)).toBeNull()
+    expect(await store.getSyncState('notes:hold:' + note.id)).toBeNull()
+    expect(await store.listVersions(note.id)).toEqual([])
+    expect(await store.searchNoteIds('draft')).toEqual([])
+  })
+
+  it('retries failures, checks the owner of acknowledgements and never decreases remote revision', async () => {
+    const store = await openStore()
+    const note = makeNote('ack', 'Acknowledgement')
+    const op = makeOperation('ack_op', note.id)
+    await store.putNoteWithOp({ ...note, lastOpId: op.opId }, op)
+    await store.markOpFailed(op.opId, 'offline')
+    expect(await store.countFailedOps()).toBe(1)
+    expect(await store.isOpPending(op.opId)).toBe(false)
+    await store.retryFailedOps()
+    expect(await store.countFailedOps()).toBe(0)
+    expect(await store.isOpPending(op.opId)).toBe(true)
+    expect(await store.markOpSynced(op.opId, { noteId: noteIdSchema.parse('wrong'), remoteRevision: 9 })).toBe(false)
+    expect(await store.isOpPending(op.opId)).toBe(true)
+    for (const remoteRevision of [8, 2]) {
+      expect(await store.markOpSynced(op.opId, { noteId: note.id, remoteRevision })).toBe(true)
+    }
+    expect(await store.getNote(note.id)).toMatchObject({
+      syncStatus: 'synced', remoteRevision: 8, baseRemoteRevision: 8,
+    })
+  })
+
   it('stores notes locally and lists only non-deleted notes by update time', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const first = makeNote('note_first', 'First note', now)
@@ -702,7 +388,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('searches note bodies, not just the preview', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       // The needle sits well past the 180-character preview cut-off, so a
@@ -727,7 +413,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('matches note tags and skips deleted notes', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const tagged = makeNote('note_tagged', 'Tagged note')
@@ -746,7 +432,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('never exposes a locked note body to search', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const secret = 'zarnitsa'
@@ -765,7 +451,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('writes note mutation and outbox operation atomically', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const note = makeNote('note_atomic', 'Atomic note')
@@ -786,7 +472,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('can replace all note operations atomically when a note becomes encrypted', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const note = makeNote('note_replace_ops', 'Replace ops')
@@ -828,7 +514,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('rolls back note mutation when outbox write fails', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const note = makeNote('note_rollback', 'Original')
@@ -855,7 +541,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('soft deletes notes with an outbox operation atomically', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const note = makeNote('note_delete', 'Delete me')
@@ -875,7 +561,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('lists deleted notes and can purge them locally', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const first = makeNote('note_deleted_first', 'Deleted first', now)
@@ -914,7 +600,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('stores folders and soft deletes them locally', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const parent = makeFolder('folder_parent', 'Parent')
@@ -948,7 +634,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('updates operation status and sync state', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const note = makeNote('note_ops', 'Ops')
@@ -973,7 +659,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('stores the local crypto profile for encrypted notes', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       await store.setCryptoProfile({
@@ -1029,7 +715,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('reads a profile written before recovery keys existed', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       await store.setCryptoProfile({
@@ -1055,7 +741,7 @@ describe.each(harnesses)('$name contract', (harness) => {
   })
 
   it('stores automation events for the in-process Automation Gateway', async () => {
-    const { store, cleanup } = await harness.create()
+    const { store, close: cleanup } = await openLibrary(engine)
 
     try {
       const eventId = automationEventIdSchema.parse('automation_event_contract_1')
