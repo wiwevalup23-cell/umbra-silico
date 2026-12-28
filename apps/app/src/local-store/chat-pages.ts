@@ -1,9 +1,16 @@
+import type { StoredNoteRow } from '@/local-store/contracts'
+import {
+  assertOperation, noteToRow, noteToRowWithDocument, operationToRow,
+  rowToNote, rowToNoteWithDocument,
+} from '@/local-store/serialization'
 import {
   chatLogNodeName,
   chatMessageNodeName,
   chatMessagesPerPage,
   type DocumentNode,
   type NoteDocument,
+  type LocalNote,
+  type SyncOperation,
 } from '@/shared/contracts'
 
 /** A page belongs to one note. Its identity is stable across retained revisions. */
@@ -139,7 +146,13 @@ export async function packChatRow<T extends Source>(row: T): Promise<{ row: T; p
   const skeleton = inlineDocument(source?.document)
   if (!source || !skeleton) return { row, pages: [] }
 
-  const noteId = owner(row)
+  const packed = await packDocument(owner(row), skeleton)
+  if (!packed) return { row, pages: [] }
+  return { row: source.replace(packed.manifest), pages: packed.pages }
+}
+
+// Only pass a private copy. This turns its chat containers into a skeleton.
+async function packDocument(noteId: string, skeleton: NoteDocument) {
   const tail = tailIndex(skeleton)
   const slots: number[] = []
   const pending: Promise<ChatPageRow>[] = []
@@ -151,12 +164,40 @@ export async function packChatRow<T extends Source>(row: T): Promise<{ row: T; p
     }
     node.content = []
   })
-  if (!pending.length) return { row, pages: [] }
+  if (!pending.length) return null
   const chunks = await Promise.all(pending)
   const ids = chunks.map((page) => page.id)
   const manifest = { chatPages: 1 as const, ids, slots, skeleton, tail }
-  const packed = source.replace({ ...manifest, checksum: manifestChecksum(noteId, manifest) })
-  return { row: packed, pages: [...new Map(chunks.map((page) => [page.id, page])).values()] }
+  return {
+    manifest: { ...manifest, checksum: manifestChecksum(noteId, manifest) },
+    pages: [...new Map(chunks.map((page) => [page.id, page])).values()],
+  }
+}
+
+type Snapshot = { note?: { id?: unknown; isLocked?: unknown; document?: unknown } } | null
+
+/** The repository shares the exact document object with its outbox snapshot.
+ * Validate and copy it once, then pack that private copy for both owners. */
+export async function packStoredPair(note: LocalNote, op: SyncOperation) {
+  const original = (op.payload as Snapshot)?.note
+  const checked = assertOperation(op)
+  const copy = (checked.payload as Snapshot)?.note
+  if (!note.isLocked && globalThis.crypto?.subtle && op.noteId === note.id &&
+      original?.document === note.document && copy?.id === note.id && copy.isLocked === false &&
+      note.document.content.content?.some(node => isChatLog(node) && node.content?.length)) {
+    const document = inlineDocument(copy.document)
+    if (document) {
+      // Capture all caller-owned fields, including search text, before yielding.
+      const row = noteToRowWithDocument(note, null)
+      const packed = await packDocument(note.id, document)
+      if (packed) {
+        row.document = JSON.stringify(packed.manifest)
+        copy.document = packed.manifest
+        return { note: row, op: operationToRow(checked), pages: packed.pages }
+      }
+    }
+  }
+  return packChatPair(noteToRow(note), operationToRow(checked))
 }
 
 /** Reuse physical pages when the history entry really snapshots the current row. */
@@ -256,12 +297,27 @@ export async function chatTail<T extends Extract<Source, { id: string }>>(
 export function hydrateChatRow<T extends Source>(row: T, pages: ReadonlyMap<string, ChatPageRow>): T {
   const source = readManifest(row)
   if (!source) return row
-  const { skeleton, slots, ids } = source.manifest
+  return source.replace(assemble(owner(row), source.manifest, pages))
+}
+
+function assemble(noteId: string, manifest: Manifest, pages: ReadonlyMap<string, ChatPageRow>) {
+  const { skeleton, slots, ids } = manifest
   ids.forEach((id, i) => {
     const node = skeleton.content.content![slots[i]] as DocumentNode
-    node.content!.push(...readContent(owner(row), id, pages.get(id)))
+    node.content!.push(...readContent(noteId, id, pages.get(id)))
   })
-  return source.replace(skeleton)
+  return skeleton
+}
+
+/** Keep a hydrated document in memory all the way to schema validation. */
+export async function readCompleteNote(
+  row: StoredNoteRow,
+  fetch: (ids: string[]) => Promise<Map<string, ChatPageRow>>,
+) {
+  const source = readManifest(row)
+  if (!source) return rowToNote(row)
+  const pages = await fetch(source.manifest.ids)
+  return rowToNoteWithDocument(row, assemble(row.id, source.manifest, pages))
 }
 
 export function hydrateChatPage(row: Source, index: number, page: ChatPageRow): DocumentNode {

@@ -3,7 +3,7 @@ import type {
   StoredSyncOperationRow,
 } from '@/local-store/contracts'
 import { noteVersionSchema } from '@/shared/contracts'
-import { chatTail, packChatPair, packChatRow } from '@/local-store/chat-pages'
+import { chatTail, packStoredPair, packChatRow, readCompleteNote } from '@/local-store/chat-pages'
 import {
   clearPages, fetchPages, migratePages, readPage, readRows, updatePages,
 } from '@/local-store/dexie/dexie-chat-pages'
@@ -81,7 +81,7 @@ export class DexieNotesStore implements LocalNotesStore {
   async deleteFolderBatch({ folder, children, moves, deletedAt }: FolderDeletion) {
     const { folders, noteList } = this.db
     const pairs = await Promise.all(moves.map(({ note, op }) =>
-      packChatPair(noteToRow(note), operationToRow(assertOperation(op)))))
+      packStoredPair(note, op)))
     const notes = pairs.map((entry) => entry.note)
     const operations = pairs.map((entry) => entry.op)
     await this.db.transaction('rw', [...this.writeTables, folders], async () => {
@@ -220,8 +220,8 @@ export class DexieNotesStore implements LocalNotesStore {
       if (tail) {
         return { note: rowToNote(tail.row), total: tail.total, otherParticipant: tail.otherParticipant }
       }
-      const [full] = await readRows(this.db, [row])
-      return { note: rowToNote(full), total: 0, otherParticipant: null }
+      const note = await readCompleteNote(row, (ids) => fetchPages(this.db, ids))
+      return { note, total: 0, otherParticipant: null }
     })
   }
 
@@ -235,7 +235,7 @@ export class DexieNotesStore implements LocalNotesStore {
     // lock, prune or edit may have invalidated the initial snapshot.
     return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
       const row = await this.db.notes.get(id)
-      return row ? rowToNote((await readRows(this.db, [row]))[0]) : null
+      return row ? readCompleteNote(row, (ids) => fetchPages(this.db, ids)) : null
     })
   }
 
@@ -262,7 +262,7 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
-    const pair = await packChatPair(noteToRow(note), operationToRow(assertOperation(op)))
+    const pair = await packStoredPair(note, op)
     await this.db.transaction('rw', this.writeTables, async () => {
       await updatePages(this.db, [{ row: pair.note, pages: pair.pages }, { row: pair.op, pages: pair.pages }])
       await this.writeNotes([pair.note])

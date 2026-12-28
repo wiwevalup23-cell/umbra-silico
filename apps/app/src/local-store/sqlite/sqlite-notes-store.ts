@@ -1,4 +1,4 @@
-import { chatTail } from '@/local-store/chat-pages'
+import { chatTail, readCompleteNote } from '@/local-store/chat-pages'
 import type {
   BackupBatch,
   FolderDeletion,
@@ -381,7 +381,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async getNote(id: NoteId) {
     const row = await this.noteRow(id)
-    return row ? rowToNote((await hydrateRows(this.db, [row]))[0]) : null
+    return row ? readCompleteNote(row, (ids) => fetchPages(this.db, ids)) : null
   }
 
   async getWorkspaceNote(id: NoteId, limit: number) {
@@ -391,8 +391,8 @@ export class SqliteNotesStore implements LocalNotesStore {
     if (tail) {
       return { note: rowToNote(tail.row), total: tail.total, otherParticipant: tail.otherParticipant }
     }
-    const [complete] = await hydrateRows(this.db, [row])
-    return { note: rowToNote(complete), total: 0, otherParticipant: null }
+    const note = await readCompleteNote(row, (ids) => fetchPages(this.db, ids))
+    return { note, total: 0, otherParticipant: null }
   }
 
   async putNote(note: LocalNote) {
@@ -414,7 +414,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
     const pages = new ChatPageBatch()
-    const pair = await pages.pair(noteToRow(note), operationToRow(assertOperation(op)))
+    const pair = await pages.pair(note, op)
     await this.write(pages, [this.noteUpsertStatement(pair.note), this.operationInsertStatement(pair.op)])
   }
 

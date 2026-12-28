@@ -69,3 +69,25 @@ it.each(engines)('%s keeps prior pages through import, workspace expansion, move
     } finally { view.dispose() }
   } finally { await Promise.all([source.close(), target.close(), replica.close()]) }
 })
+
+it.each(engines)('%s never serializes the whole inline chat again for a matching outbox snapshot', async engine => {
+  const { store, close } = await openLibrary(engine)
+  const repo = new DefaultNoteRepository({ ...identity, localStore: store })
+  try {
+    const { noteId } = await importTelegramChat({ noteRepository: repo, imageRepository: null }, {
+      exportFolder: synthetic, parentFolderId: null, selfParticipant: 'Self',
+    })
+    const original = await repo.getNote(noteId)
+    const stringify = vi.spyOn(JSON, 'stringify')
+    try {
+      await repo.updateNote(noteId, { title: 'Changed' })
+      const serialized = stringify.mock.calls.map(([value]) => value)
+      expect(serialized.filter(value => value?.note?.document?.content?.type === 'doc')).toHaveLength(0)
+      expect(serialized.filter(value => value?.editor === 'tiptap' && value?.content?.type === 'doc').length)
+        .toBeLessThanOrEqual(1)
+    } finally { stringify.mockRestore() }
+    const snapshot = (await store.listNoteOps(noteId))[0].payload
+    expect(snapshot).toMatchObject({ note: { title: 'Changed', document: original?.document } })
+    expect((await repo.getNote(noteId))?.document).toEqual(original?.document)
+  } finally { await close() }
+})

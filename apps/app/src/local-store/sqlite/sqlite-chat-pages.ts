@@ -3,13 +3,13 @@ import {
   hydrateChatPage,
   hydrateChatRow,
   inlineChatPage,
-  packChatPair,
+  packStoredPair,
   packChatRow,
   type ChatPageRow,
 } from '@/local-store/chat-pages'
 import { insertRows, requireSnapshot } from '@/local-store/sqlite/sqlite-batches'
 import type { SqlDatabase, SqlStatement } from '@/local-store/sqlite/sqlite-driver'
-import type { NoteId } from '@/shared/contracts'
+import type { LocalNote, NoteId, SyncOperation } from '@/shared/contracts'
 
 type DocumentRow = { id: string; document: string | null; isLocked: number }
 type OperationRow = { opId: string; noteId: string; payload: string }
@@ -59,8 +59,8 @@ export class ChatPageBatch {
     return row
   }
 
-  async pair<N extends DocumentRow, O extends OperationRow>(note: N, op: O) {
-    const packed = await packChatPair(note, op)
+  async pair(note: LocalNote, op: SyncOperation) {
+    const packed = await packStoredPair(note, op)
     if (packed.pages.length) {
       const live = new Set(chatPageIds(packed.note))
       const history = new Set(chatPageIds(packed.op))

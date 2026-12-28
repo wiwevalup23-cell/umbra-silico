@@ -37,6 +37,10 @@ function parseJson(value: string): unknown {
 }
 
 export function noteToRow(note: LocalNote): StoredNoteRow {
+  return noteToRowWithDocument(note, note.document ? stringify(note.document) : null)
+}
+
+export function noteToRowWithDocument(note: LocalNote, document: string | null): StoredNoteRow {
   return {
     id: note.id,
     userId: note.userId,
@@ -44,7 +48,7 @@ export function noteToRow(note: LocalNote): StoredNoteRow {
     title: note.title,
     preview: note.preview,
     isLocked: note.isLocked ? 1 : 0,
-    document: note.document ? stringify(note.document) : null,
+    document,
     searchText: note.isLocked ? null : createNoteSearchText(note.document),
     properties: note.isLocked ? null : stringify(note.properties ?? { status: 'none', tags: [] }),
     encryptedPayload: note.encryptedPayload,
@@ -63,6 +67,10 @@ export function noteToRow(note: LocalNote): StoredNoteRow {
 }
 
 export function rowToNote(row: StoredNoteRow): LocalNote {
+  return rowToNoteWithDocument(row, row.document ? parseJson(row.document) : null)
+}
+
+export function rowToNoteWithDocument(row: StoredNoteRow, document: unknown): LocalNote {
   return localNoteSchema.parse({
     id: row.id,
     userId: row.userId,
@@ -70,7 +78,7 @@ export function rowToNote(row: StoredNoteRow): LocalNote {
     title: row.title,
     preview: row.preview,
     isLocked: row.isLocked === 1,
-    document: row.document ? parseJson(row.document) : null,
+    document,
     properties: row.properties ? parseJson(row.properties) : undefined,
     encryptedPayload: row.encryptedPayload,
     encryption: row.encryption ? parseJson(row.encryption) : null,
