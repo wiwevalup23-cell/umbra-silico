@@ -500,7 +500,7 @@ export function ChatShell({
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()
-                commitTitle()
+                // Blur owns the write, including keyboard confirmation.
                 event.currentTarget.blur()
               }
             }}

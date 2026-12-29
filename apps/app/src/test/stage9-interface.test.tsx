@@ -76,12 +76,26 @@ function chatHarness() {
     )
   }
   return {
-    container, show, source,
+    container, show, source, action,
     earlier: () => button('.sn-chat-feed__earlier'),
     tools: () => button('.sn-chat-titlebar__tools-trigger'),
     bubbles: () => container.querySelectorAll('[data-message-id]'),
   }
 }
+
+it('persists a chat rename once when Enter causes a blur', () => {
+  const { show, container, action } = chatHarness()
+  show('First')
+  const input = container.querySelector<HTMLInputElement>('.sn-chat-titlebar__title')!
+  input.focus()
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Second')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  expect(action).toHaveBeenCalledWith('chat-a', 'Second')
+  expect(action).toHaveBeenCalledTimes(1)
+})
 
 it('keeps the expanded window, open tools, search and keyboard focus on a chat rename', () => {
   const { show, earlier, tools, bubbles, container } = chatHarness()

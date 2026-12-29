@@ -64,6 +64,16 @@ def check(browser, url, folder, locale, width):
         search.fill('ЯКОРЬ')
         count(1)
         assert 'Дальний якорь' in page.locator('[data-message-id]').inner_text()
+        name = page.locator('.sn-chat-titlebar__title')
+        name.fill('Renamed feed')
+        name.press('Enter')
+        page.wait_for_function("""() => document.querySelector('.sn-note-card strong')
+          ?.textContent === 'Renamed feed'""")
+        count(1)
+        if not search.count():
+            page.locator('.sn-chat-titlebar__tools-trigger').click()
+        assert search.input_value() == 'ЯКОРЬ'
+        assert 'Дальний якорь' in page.locator('[data-message-id]').inner_text()
         search.fill('')
         search.press('Escape')
         count(200)
@@ -75,7 +85,7 @@ def check(browser, url, folder, locale, width):
         image.wait_for()
         assert image.evaluate('async n => { await n.decode(); return n.naturalWidth > 0 }')
         assert not errors, errors
-        print(json.dumps(dict(locale=locale, width=width, imported=250, reopened=251, oldImageDecoded=True, errors=errors)), flush=True)
+        print(json.dumps(dict(locale=locale, width=width, imported=250, reopened=251, oldImageDecoded=True, renameSearch=True, errors=errors)), flush=True)
     finally:
         context.close()
 
