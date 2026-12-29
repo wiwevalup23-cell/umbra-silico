@@ -2,7 +2,9 @@
 
 Актуализировано 29 декабря 2026. Версия приложения 0.0.8. Порядок работы и история решений в [AGENTS.md](AGENTS.md), [STATUS.md](STATUS.md) и [HANDOFF.md](HANDOFF.md). Документация и отчёты по этапам лежат в `papers/stage-*/`. Текущие планы — [стабилизация](papers/stage-9/PLAN.md) и [интерфейс](papers/stage-10/PLAN.md).
 
-Для воспроизводимых тестов использовать Node.js 24 (проверено с 24.13.1) с модулем `node:sqlite`, Python с Playwright и Chromium. Для нативных сценариев Linux нужны Cargo, WebKitGTK 4.1, Xvfb и D-Bus. В каждой рабочей копии выполнить `npm ci` в `apps/app`. Версии адаптеров и откат описаны в [приёмке](papers/stage-8/RESULT.md).
+Для воспроизводимых тестов использовать Node.js 24 (проверено с 24.13.1) с модулем `node:sqlite`, Python с Playwright и Chromium. Для нативных сценариев Linux нужны Cargo, WebKitGTK 4.1, Xvfb и D-Bus. В каждой рабочей копии выполнить `npm ci` в `apps/app`. Версии адаптеров и откат описаны в [приёмке](papers/stage-8/RESULT.md) и [отчёте по ревью](papers/stage-9/RESULT.md).
+
+Для проверки собственных транзакций Tauri использовать `scripts/stage9-native.py`, для браузерных измерений — `scripts/stage10-bench.py` и `scripts/stage10-visual.py`. Первый кандидат на открытие выбирается через `firstVisibleNoteId` в обеих реализациях `LocalNotesStore`. `useWorkspaceStartup` получает кандидата после появления оболочки только для общей библиотеки без явного выбора. На чтение индекса и заметки вместе даётся до 300 мс преимущества перед загрузкой списка. Для больших библиотек `VirtualNoteRows` измеряет высоту и сохраняет позицию видимой строки. В хранилище остаётся полная коллекция метаданных.
 
 Этот файл описывает, где что лежит в директории `umbra silico`, какие папки являются рабочими для приложения, где лежат runtime-assets, а какие папки являются макетами, исходниками, архивами или кандидатами на чистку.
 
@@ -122,7 +124,7 @@ src/app/
 ```txt
 src/ui/
 ├── components/
-│   ├── notes/        # NoteList, NoteCard, WorkspaceInspector, LockModal
+│   ├── notes/        # NoteList, VirtualNoteRows, NoteCard, WorkspaceInspector, LockModal
 │   └── silicon/      # Silicon Nostalgia primitives/settings/mobile tab bar
 ├── document/         # Компоненты документа
 ├── editor/           # EditorShell, NoteEditor, автосохранение
@@ -145,6 +147,7 @@ src/ui/
 src/app/App.tsx
 src/ui/editor/EditorShell.tsx
 src/ui/components/notes/NoteList.tsx
+src/ui/components/notes/VirtualNoteRows.tsx
 src/ui/components/notes/WorkspaceInspector.tsx
 src/ui/components/silicon/SettingsModal.tsx
 src/ui/styles/silicon-nostalgia.css
