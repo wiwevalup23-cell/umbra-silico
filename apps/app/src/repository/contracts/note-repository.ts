@@ -53,6 +53,7 @@ export type WorkspaceNote = NoteDetail & { chatWindow?: ChatWindow }
 export interface NoteRepository {
   /** Display-only chat window. Edits, attachments, history and sync use complete documents. */
   liveWorkspaceNote?(noteId: NoteId): LiveQuery<WorkspaceNote | null>
+  firstVisibleNoteId?(): Promise<NoteId | null>
   liveNoteList(query?: NoteListQuery): LiveQuery<NoteListItem[]>
   liveTrashList(): LiveQuery<NoteListItem[]>
   liveFolderTree(): LiveQuery<FolderTreeNode[]>

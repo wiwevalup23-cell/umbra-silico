@@ -166,16 +166,8 @@ function assertPlaintextNote(note: LocalNote): PlaintextLocalNote {
 
 function buildFolderTree(
   folders: LocalFolder[],
-  notes: NoteListItem[],
+  noteCounts: ReadonlyMap<FolderId, number>,
 ): FolderTreeNode[] {
-  const noteCounts = new Map<FolderId, number>()
-
-  for (const note of notes) {
-    if (note.parentFolderId) {
-      noteCounts.set(note.parentFolderId, (noteCounts.get(note.parentFolderId) ?? 0) + 1)
-    }
-  }
-
   const nodes = new Map<FolderId, FolderTreeNode>(
     folders.map((folder) => [
       folder.id,
@@ -284,12 +276,18 @@ export class DefaultNoteRepository implements NoteRepository {
     )
   }
 
+  firstVisibleNoteId() {
+    return this.localStore.firstVisibleNoteId()
+  }
+
   liveFolderTree() {
     return this.registerLiveQuery(
       new StoreBackedLiveQuery<FolderTreeNode[]>({
         initialSnapshot: [],
-        loadSnapshot: async () =>
-          buildFolderTree(await this.localStore.listFolders(), await this.localStore.listNotes()),
+        loadSnapshot: async () => {
+          const folders = await this.localStore.listFolders()
+          return folders.length ? buildFolderTree(folders, await this.localStore.folderNoteCounts()) : []
+        },
         onDispose: (disposed) => this.liveQueries.unregister(disposed),
         onRetain: (retained) => this.liveQueries.register(retained),
         tags: ['folders'],

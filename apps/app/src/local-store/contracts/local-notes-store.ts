@@ -54,6 +54,9 @@ export interface LocalNotesStore extends AutomationEventStore {
   /** Whole notes including deleted ones; used for backups, not for lists. */
   listAllNotes(): Promise<LocalNote[]>
   listNotes(ids?: readonly NoteId[]): Promise<NoteListItem[]>
+  /** Fast startup hint, null if the normal ordered list must decide. */
+  firstVisibleNoteId(): Promise<NoteId | null>
+  folderNoteCounts(): Promise<Map<FolderId, number>>
   listDeletedNotes(): Promise<NoteListItem[]>
   /**
    * Ids of live notes whose title, body or tags contain `term`. Searching in

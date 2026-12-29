@@ -2,7 +2,7 @@ import type {
   BackupBatch, FolderDeletion, LocalNotesStore, NoteAcknowledgement, StoredNoteRow,
   StoredSyncOperationRow,
 } from '@/local-store/contracts'
-import { noteVersionSchema } from '@/shared/contracts'
+import { folderIdSchema, noteIdSchema, noteVersionSchema } from '@/shared/contracts'
 import { chatTail, packStoredPair, packChatRow, readCompleteNote } from '@/local-store/chat-pages'
 import {
   clearPages, fetchPages, migratePages, readPage, readRows, updatePages,
@@ -194,14 +194,49 @@ export class DexieNotesStore implements LocalNotesStore {
       .map(rowToListItem)
   }
 
+  async firstVisibleNoteId() {
+    const { notes, noteList } = this.db
+    return this.db.transaction('r', notes, noteList, async () => {
+      // Reverse cursors reverse tied primary keys too. Use the ordinary list
+      // to resolve ties, deletions and inconsistent projections.
+      const ids = await notes.orderBy('updatedAt').reverse().limit(2).primaryKeys()
+      if (!ids.length) return null
+      const [head, next] = await noteList.bulkGet(ids)
+      if (!head || head.deletedAt !== null || head.updatedAt === next?.updatedAt) return null
+      return noteIdSchema.parse(head.id)
+    })
+  }
+
+  async folderNoteCounts() {
+    const counts = new Map<FolderId, number>()
+    // Null parent ids are not indexed. Avoid reading unfiled notes, parsing
+    // properties or constructing display models to count folder members.
+    const filed = await this.db.noteList.orderBy('parentFolderId').toArray()
+    for (const row of filed) {
+      if (!row.parentFolderId || row.deletedAt !== null) continue
+      const id = folderIdSchema.parse(row.parentFolderId)
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    return counts
+  }
+
   async listDeletedNotes() {
-    const rows = (await this.db.noteList.toArray())
+    const { notes, noteList } = this.db
+    // Null deletedAt values have no index entry.
+    const rows = await this.db.transaction('r', notes, noteList, async () => {
+      const ids = await notes.orderBy('deletedAt').primaryKeys()
+      if (!ids.length) return []
+      return ids.length <= 128
+        ? (await noteList.bulkGet(ids.sort())).filter((row): row is ListProjection => !!row)
+        : noteList.toArray()
+    })
+    const deleted = rows
       .filter((row) => row.deletedAt !== null)
       .sort((left, right) =>
         (right.deletedAt ?? right.updatedAt).localeCompare(left.deletedAt ?? left.updatedAt),
       )
 
-    return rows.map(rowToListItem)
+    return deleted.map(rowToListItem)
   }
 
   async searchNoteIds(term: string) {

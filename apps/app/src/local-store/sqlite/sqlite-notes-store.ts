@@ -45,7 +45,7 @@ import {
 import { runSqlStatements, withTransactions } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
-import { noteVersionSchema } from '@/shared/contracts'
+import { folderIdSchema, noteIdSchema, noteVersionSchema } from '@/shared/contracts'
 import type {
   AutomationEventId,
   AutomationEventRecord,
@@ -343,6 +343,21 @@ export class SqliteNotesStore implements LocalNotesStore {
     )
 
     return rows.map(rowToListItem)
+  }
+
+  async firstVisibleNoteId() {
+    const [head, next] = await this.db.select<{ id: string; updated: string }>(
+      'select id, updated_at as updated from notes where deleted_at is null order by updated_at desc limit 2',
+    )
+    return head && head.updated !== next?.updated ? noteIdSchema.parse(head.id) : null
+  }
+
+  async folderNoteCounts() {
+    const counts = await this.db.select<{ folder: string; total: number }>(
+      `select parent_folder_id as folder, count(*) as total from notes
+       where deleted_at is null and parent_folder_id is not null group by parent_folder_id`,
+    )
+    return new Map(counts.map(row => [folderIdSchema.parse(row.folder), row.total]))
   }
 
   async listDeletedNotes() {
