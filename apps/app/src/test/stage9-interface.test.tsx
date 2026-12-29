@@ -345,10 +345,13 @@ it('shows the shell while the index is pending and ignores a hint after a manual
   })
   const list = vi.spyOn(store, 'listNotes')
   const { render, container } = mount()
-  render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
+  const startupSelection = repository.firstVisibleNoteId()
+  render(<RepositoryProvider repository={repository} startupSelection={startupSelection}>
+    <AppWorkspace />
+  </RepositoryProvider>)
   try {
     expect(container.querySelector('.sn-note-list-shell')).toBeTruthy()
-    expect(hint).toHaveBeenCalled()
+    expect(hint).toHaveBeenCalledTimes(1)
     expect(list).not.toHaveBeenCalled()
     act(() => useAppUiStore.getState().setActiveNote(picked))
     await act(async () => { resume(); await pending })

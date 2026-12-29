@@ -4,6 +4,7 @@ import type { ImageRepository, NoteRepository } from '@/repository/contracts'
 import { detectPlatform } from '@/platform'
 import { createSyncEngine, type SyncEngine } from '@/sync'
 import { readSiliconSupabaseConfig } from '@/sync/supabase/supabase-config'
+import type { NoteId } from '@/shared/contracts'
 import { publicAsset } from '@/shared/public-asset'
 import { RepositoryProvider, SyncEngineProvider } from '@/viewmodel'
 
@@ -28,6 +29,7 @@ function ProviderState({ error }: { error?: string }) {
 }
 
 export function AppProviders({ children }: PropsWithChildren) {
+  const [startupSelection, setStartupSelection] = useState<Promise<NoteId | null>>()
   const [repository, setRepository] = useState<NoteRepository | null>(null)
   const [imageRepository, setImageRepository] = useState<ImageRepository | null>(null)
   const [syncEngine, setSyncEngine] = useState<SyncEngine | null>(null)
@@ -47,6 +49,11 @@ export function AppProviders({ children }: PropsWithChildren) {
             databaseName:
               runtime === 'tauri' ? 'silicon-nostalgia.db' : 'silicon-nostalgia-local',
           })
+
+        if (cancelled) return
+        // Start the small lookup in parallel with the shell, before background
+        // cleanup and panel reads. No document or list data is prefetched.
+        const selection = nextRepository.firstVisibleNoteId?.().catch(() => null)
 
         // Deferred expiry GC is optional; crash recovery and orphan cleanup
         // already completed inside createRepositories before UI publication.
@@ -73,6 +80,7 @@ export function AppProviders({ children }: PropsWithChildren) {
         }
 
         if (!cancelled) {
+          setStartupSelection(selection)
           setRepository(nextRepository)
           setImageRepository(nextImageRepository)
           setSyncEngine(nextSyncEngine)
@@ -100,7 +108,11 @@ export function AppProviders({ children }: PropsWithChildren) {
   }
 
   return (
-    <RepositoryProvider imageRepository={imageRepository} repository={repository}>
+    <RepositoryProvider
+      imageRepository={imageRepository}
+      repository={repository}
+      startupSelection={startupSelection}
+    >
       <SyncEngineProvider syncEngine={syncEngine}>{children}</SyncEngineProvider>
     </RepositoryProvider>
   )
