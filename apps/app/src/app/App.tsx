@@ -30,6 +30,7 @@ import {
   useSyncViewModel,
   useTrashViewModel,
   useWorkspaceLayout,
+  useWorkspaceStartup,
 } from '@/viewmodel'
 
 // The editor drags TipTap, ProseMirror and KaTeX behind it, so it loads on
@@ -96,36 +97,14 @@ export function AppWorkspace() {
   const { isNarrow, mobileTab, setMobileTab } = layout
 
   const activeNoteViewModel = useActiveNoteViewModel()
-  const [startupId, setStartupId] = useState(activeNoteViewModel.activeNoteId)
-  const [listReleased, setListReleased] = useState(false)
   const foldersViewModel = useFoldersViewModel()
-  const openingFirst = startupId !== null && startupId === activeNoteViewModel.activeNoteId &&
-    foldersViewModel.activeFolderId === undefined && libraryMode === 'notes' && !isHomeView
-  // Bound the head start: a slow or missing page must never block navigation.
-  useEffect(() => {
-    if (!openingFirst) return
-    const timer = window.setTimeout(() => setListReleased(true), 300)
-    return () => window.clearTimeout(timer)
-  }, [openingFirst])
-  // Release the list after the active document has had an opportunity to
-  // mount. Later switches never tear down an existing list subscription.
-  const { isLoading: loadingNote, note: loadedNote, setActiveNote } = activeNoteViewModel
-  useEffect(() => {
-    if (!startupId || (openingFirst && loadingNote)) return
-    const release = () => {
-      setStartupId(null)
-      if (openingFirst && (!loadedNote || loadedNote.deletedAt)) setActiveNote(null)
-    }
-    if (typeof requestAnimationFrame === 'undefined') {
-      const timer = setTimeout(release, 0)
-      return () => clearTimeout(timer)
-    }
-    const frame = requestAnimationFrame(release)
-    return () => cancelAnimationFrame(frame)
-  }, [startupId, openingFirst, loadingNote, loadedNote, setActiveNote])
+  const { deferList, opening } = useWorkspaceStartup(
+    activeNoteViewModel,
+    foldersViewModel.activeFolderId === undefined && libraryMode === 'notes' && !isHomeView,
+  )
   const notesViewModel = useNotesSearchViewModel({
     folderId: libraryMode === 'notes' ? foldersViewModel.activeFolderId : undefined,
-  }, openingFirst && !listReleased)
+  }, deferList)
   const { searchQuery, setSearchQuery } = notesViewModel
   const trashViewModel = useTrashViewModel()
   const noteLocation = useNoteLocation()
@@ -144,7 +123,8 @@ export function AppWorkspace() {
 
   const selectedNoteId = notesViewModel.activeNoteId
   const firstNoteId = notesViewModel.notes[0]?.id ?? null
-  const activeNote = isHomeView || libraryMode === 'trash' || (openingFirst && loadedNote?.deletedAt)
+  const loadedNote = activeNoteViewModel.note
+  const activeNote = isHomeView || libraryMode === 'trash' || (opening && loadedNote?.deletedAt)
     ? null : loadedNote
   const chatViewModel = useChatViewModel(activeNote, activeNoteViewModel.updateDocument)
 

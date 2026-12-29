@@ -87,10 +87,16 @@ it('keeps one workspace list, adding a global query only while a filtered switch
   const store = createDexieNotesStore({ databaseName: crypto.randomUUID() })
   cleanups.push(() => store.db.delete())
   const repository = new DefaultNoteRepository({ localStore: store, userId: 'local', deviceId: 'test' })
+  const startup = vi.spyOn(repository, 'firstVisibleNoteId')
   const lists = vi.spyOn(repository, 'liveNoteList')
   const registrations = vi.spyOn(LiveQueryRegistry.prototype, 'register')
   const render = mount()
   await render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
+  // List ownership starts when the optional index read finishes. Wait for
+  // the actual Dexie promises, including a possible StrictMode teardown.
+  expect(startup).toHaveBeenCalled()
+  await act(async () => { await Promise.all(startup.mock.results.map(result => result.value)) })
+  expect(lists).toHaveBeenCalled()
   const registry = registrations.mock.contexts[0]
   if (!(registry instanceof LiveQueryRegistry)) throw new Error('Workspace did not register queries')
   const listReads = async () => {

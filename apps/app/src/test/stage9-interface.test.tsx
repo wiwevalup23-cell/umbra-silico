@@ -326,3 +326,33 @@ it('opens the library even if the initial note is stalled and honours a later se
     expect(useAppUiStore.getState().activeNoteId).toBe(sibling)
   } finally { resume() }
 })
+
+it('shows the shell while the index is pending and ignores a hint after a manual selection', async () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const database = createDexieDatabase('stage10-hint-' + crypto.randomUUID())
+  cleanup.push(() => database.delete())
+  const store = new DexieNotesStore({ database })
+  const repository = new DefaultNoteRepository({ localStore: store, userId, deviceId })
+  const picked = await repository.createNote({ title: 'My choice' })
+  const late = await repository.createNote({ title: 'Late hint' })
+  let resume!: () => void
+  const pending = new Promise<void>(ready => { resume = ready })
+  const hint = vi.spyOn(repository, 'firstVisibleNoteId').mockImplementation(async () => {
+    await pending
+    return late
+  })
+  const list = vi.spyOn(store, 'listNotes')
+  const { render, container } = mount()
+  render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
+  try {
+    expect(container.querySelector('.sn-note-list-shell')).toBeTruthy()
+    expect(hint).toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
+    act(() => useAppUiStore.getState().setActiveNote(picked))
+    await act(async () => { resume(); await pending })
+    await waitUntil(() => container.querySelector<HTMLInputElement>('#sn-editor-title')?.value === 'My choice')
+    expect(useAppUiStore.getState().activeNoteId).toBe(picked)
+  } finally { resume() }
+})

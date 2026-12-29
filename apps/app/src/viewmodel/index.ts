@@ -1,3 +1,4 @@
+export { useWorkspaceStartup } from './workspace-startup'
 export type { ActiveNoteViewModel } from './active-note-view-model'
 export { useActiveNoteViewModel } from './active-note-view-model'
 export type {
