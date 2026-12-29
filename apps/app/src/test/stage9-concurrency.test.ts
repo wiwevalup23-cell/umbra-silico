@@ -20,13 +20,13 @@ it.each(engines)('%s uses the saved revision when deletion waits for an editor',
     const resume = signal()
     const captured = signal()
     const put = store.putNoteWithOp.bind(store)
-    const read = store.listFolderNotes.bind(store)
+    const read = store.listFolderNoteIds.bind(store)
     vi.spyOn(store, 'putNoteWithOp').mockImplementationOnce(async (...args) => {
       enter.resolve()
       await resume.promise
       return put(...args)
     })
-    vi.spyOn(store, 'listFolderNotes').mockImplementationOnce(async folderId => {
+    vi.spyOn(store, 'listFolderNoteIds').mockImplementationOnce(async folderId => {
       const notes = await read(folderId)
       captured.resolve()
       return notes

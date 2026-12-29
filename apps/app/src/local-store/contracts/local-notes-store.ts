@@ -41,6 +41,8 @@ export type NoteAcknowledgement = { noteId: NoteId; remoteRevision: number }
 export interface LocalNotesStore extends AutomationEventStore {
   /** Children and moved notes are post-images. Reject stale membership or revisions. */
   deleteFolderBatch(batch: FolderDeletion): Promise<void>
+  /** Only live direct members. Reserve their write queues before loading bodies. */
+  listFolderNoteIds(id: FolderId): Promise<NoteId[]>
   listFolderNotes(id: FolderId): Promise<LocalNote[]>
   listLibraryIds(): Promise<LibraryIds>
   insertBackupBatch(batch: BackupBatch): Promise<void>

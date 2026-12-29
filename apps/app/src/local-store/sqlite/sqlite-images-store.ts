@@ -63,6 +63,19 @@ export class SqliteImagesStore implements LocalImagesStore {
     this.blobs = blobs
   }
 
+  async blockedPlaintextOwners(ids: readonly NoteId[]) {
+    if (!ids.length) return new Set<NoteId>()
+    // A left join retains missing owners. One parameter also fits large backups.
+    const rows = await this.db.select<{ id: NoteId }>(
+      `select requested.value as id from json_each($1) requested
+       left join notes n on n.id = requested.value
+       left join sync_state s on s.key = 'images:await-lock:' || requested.value
+       where n.is_locked is not 0 or s.value = '1'`,
+      [JSON.stringify([...new Set(ids)])],
+    )
+    return new Set(rows.map(row => row.id))
+  }
+
   async listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]> {
     // Old builds could crash after publishing the encrypted metadata but
     // before moving one of the staged files. Seed the journal once. If the

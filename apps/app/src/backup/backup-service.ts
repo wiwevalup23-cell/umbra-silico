@@ -115,6 +115,16 @@ export async function restoreBackup(
   if (bundle.images.some(({ meta }) => locked.has(meta.noteId) && !meta.isEncrypted)) {
     throw new Error('Backup has unprotected images for a locked note. Repair it on the source device first.')
   }
+  if (dependencies.imageRepository) {
+    const owners = new Set(bundle.images.filter(i => !i.meta.isEncrypted).map(i => i.meta.noteId))
+    for (const id of owners) {
+      // An additive restore skips duplicate notes. Check the actual target
+      // before inserting anything, including unrelated notes from this file.
+      if ((await dependencies.noteRepository.getNote(id))?.isLocked) {
+        throw new Error('Cannot restore plaintext images into an existing locked note.')
+      }
+    }
+  }
   const report = await dependencies.noteRepository.restoreBackupData({
     cryptoProfile: bundle.cryptoProfile,
     folders: bundle.folders,

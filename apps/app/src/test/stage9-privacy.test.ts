@@ -96,6 +96,24 @@ for (const engine of engines) {
       expect((await f.backup()).images[0].meta.isEncrypted).toBe(true)
     } finally { await f.close() }
   })
+  it(engine + ' recovers an incomplete legacy repair without promoting or losing the original', async () => {
+    const f = await setup(engine)
+    try {
+      await f.pull()
+      const meta = (await f.images.getImageMeta(f.id))!
+      await f.images.putImageMeta({ ...meta, isEncrypted: false, encryption: {} })
+      await f.images.putImageBlob(f.id, 'original', new Blob(['legacy']))
+      await f.images.putImageBlob(f.id, 'original.staged', new Blob(['incomplete']))
+      f.keyring.clear()
+      await f.imageRepository.recoverPendingImageOperations()
+      expect(await (await f.images.getImageBlob(f.id, 'original'))!.text()).toBe('legacy')
+      expect(await f.images.getImageBlob(f.id, 'original.staged')).toBeNull()
+      await expect(f.backup()).rejects.toThrow(/lock/i)
+      await f.repo.lockNote(await f.repo.createNote({ title: 'unlock' }), credentials)
+      await f.imageRepository.unlockSweep(f.noteId)
+      expect(await (await f.imageRepository.getImageBlob(f.id, 'original'))!.text()).toBe('legacy')
+    } finally { await f.close() }
+  })
   it(engine + ' serializes an export behind a pending lock and rejects an unsafe legacy restore', async () => {
     const f = await setup(engine)
     const target = await openLibrary(engine)

@@ -287,6 +287,13 @@ export class SqliteNotesStore implements LocalNotesStore {
     return { notes, folders }
   }
 
+  async listFolderNoteIds(id: FolderId) {
+    const rows = await this.db.select<{ id: NoteId }>(
+      'select id from notes where parent_folder_id = $1 and deleted_at is null', [id],
+    )
+    return rows.map(row => row.id)
+  }
+
   async listFolderNotes(id: FolderId) {
     const rows = await this.db.select<StoredNoteRow>(
       `select ${noteColumns} from notes where parent_folder_id = $1 and deleted_at is null`, [id],

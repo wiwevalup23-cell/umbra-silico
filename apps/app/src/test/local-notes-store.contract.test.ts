@@ -246,6 +246,29 @@ describe.each(engines)('%s LocalNotesStore contract', (engine) => {
     expect((await store.listVersions(note.id)).some((row) => row.isCurrent)).toBe(false)
   })
 
+  it('projects live folder members and blocks missing, locked and pending image owners', async () => {
+    const { store, images, close } = await openLibrary(engine)
+    onTestFinished(close)
+    const folder = makeFolder('owners', 'Owners')
+    const open = { ...makeNote('open', 'Visible'), parentFolderId: folder.id }
+    const locked = lockedVersionOf({ ...makeNote('locked', 'Private'), parentFolderId: folder.id })
+    const trashed = { ...makeNote('trashed', 'Trash'), parentFolderId: folder.id, deletedAt }
+    const waiting = makeNote('waiting', 'At root')
+    const missing = noteIdSchema.parse('missing')
+    await store.insertBackupBatch({ folders: [folder], notes: [open, locked, trashed, waiting], cryptoProfile: null })
+    await store.setSyncState('images:await-lock:' + waiting.id, '1')
+    await store.setSyncState('images:await-lock:' + open.id, '0')
+    expect((await store.listFolderNoteIds(folder.id)).sort()).toEqual([locked.id, open.id])
+    const ids = [open.id, missing, locked.id, waiting.id, trashed.id, missing]
+    expect(await images.blockedPlaintextOwners?.([])).toEqual(new Set())
+    expect(await images.blockedPlaintextOwners?.(ids)).toEqual(new Set([missing, locked.id, waiting.id]))
+    const extra = Array.from({ length: 130 }, (_, n) => noteIdSchema.parse('absent_' + n))
+    expect(await images.blockedPlaintextOwners?.([...ids, ...extra]))
+      .toEqual(new Set([missing, locked.id, waiting.id, ...extra]))
+    await store.setSyncState('images:await-lock:' + waiting.id, '0')
+    expect(await images.blockedPlaintextOwners?.([waiting.id])).toEqual(new Set())
+  })
+
   it('preserves folder membership and history when a batch is stale, then applies a fresh batch', async () => {
     const store = await openStore()
     const folder = makeFolder('parent', 'Inbox')

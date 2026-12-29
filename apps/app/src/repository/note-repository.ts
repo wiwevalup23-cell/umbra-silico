@@ -483,7 +483,7 @@ export class DefaultNoteRepository implements NoteRepository {
     const folder = folders.find(candidate => candidate.id === folderId)
     if (!folder) throw new Error(`Folder ${folderId} does not exist.`)
 
-    const ids = (await this.localStore.listFolderNotes(folderId)).map(note => note.id)
+    const ids = await this.localStore.listFolderNoteIds(folderId)
     const reserved = new Set(ids)
     const stale = 'Folder contents changed during deletion. Please retry.'
     await this.noteWrites.runMany(ids, async () => {

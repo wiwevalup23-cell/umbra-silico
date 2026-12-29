@@ -72,6 +72,11 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.opHistory.bulkAdd(operations.map(historyProjection))
   }
 
+  async listFolderNoteIds(id: FolderId) {
+    const rows = await this.db.noteList.where('parentFolderId').equals(id).toArray()
+    return rows.filter(row => row.deletedAt === null).map(row => row.id as NoteId)
+  }
+
   async listFolderNotes(id: FolderId) {
     return this.db.transaction('r', this.db.notes, this.db.chatPages, async () => {
       const rows = await this.db.notes.where('parentFolderId').equals(id).toArray()

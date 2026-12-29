@@ -15,6 +15,28 @@ export class DexieImagesStore implements LocalImagesStore {
     this.db = options.database ?? createDexieDatabase(options.databaseName)
   }
 
+  async blockedPlaintextOwners(ids: readonly NoteId[]) {
+    if (!ids.length) return new Set<NoteId>()
+    const { noteList, syncState } = this.db
+    const keys = [...new Set(ids)]
+    const prefix = 'images:await-lock:'
+    return this.db.transaction('r', noteList, syncState, async () => {
+      // A thumbnail needs just its owner. Large backups avoid thousands of
+      // individual IndexedDB gets, without cloning note documents or blobs.
+      const small = keys.length <= 128
+      const [owners, markers] = await Promise.all([
+        small ? noteList.bulkGet(keys) : noteList.toArray(),
+        small ? syncState.bulkGet(keys.map(id => prefix + id))
+          : syncState.where('key').startsWith(prefix).toArray(),
+      ])
+      const open = new Set<string>()
+      const waiting = new Set<string>()
+      for (const owner of owners) if (owner?.isLocked === 0) open.add(owner.id)
+      for (const marker of markers) if (marker?.value === '1') waiting.add(marker.key)
+      return new Set(keys.filter(id => !open.has(id) || waiting.has(prefix + id)))
+    })
+  }
+
   async listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]> {
     const { images, notes, imageBlobs } = this.db
     return this.db.transaction('r', images, notes, imageBlobs, async () => {

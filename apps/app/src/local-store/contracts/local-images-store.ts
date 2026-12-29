@@ -11,6 +11,8 @@ export type ImageRecoveryEntry = {
 }
 
 export interface LocalImagesStore {
+  /** Missing, locked or awaiting a lock. Trashed notes still own their attachments. */
+  blockedPlaintextOwners?(ids: readonly NoteId[]): Promise<Set<NoteId>>
   /** Include interrupted operations, deleted tiers and orphans in one snapshot. */
   listImageRecoveryEntries(): Promise<ImageRecoveryEntry[]>
   /** File-backed stores journal staged bytes separately from their metadata. */

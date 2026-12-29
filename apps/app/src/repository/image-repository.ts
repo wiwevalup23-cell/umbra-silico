@@ -113,7 +113,11 @@ export class DefaultImageRepository implements ImageRepository {
   private imageTail: Promise<void> = Promise.resolve()
 
   withImageSnapshot<T>(read: () => Promise<T>): Promise<T> {
-    const result = this.imageTail.then(read)
+    // Also serialize independent tabs sharing the same IndexedDB origin.
+    const result = this.imageTail.then(() => {
+      const locks = globalThis.navigator?.locks
+      return locks ? locks.request('umbra:images:' + this.userId, read) : read()
+    })
     this.imageTail = result.then(() => undefined, () => undefined)
     return result
   }
@@ -141,17 +145,22 @@ export class DefaultImageRepository implements ImageRepository {
           await this.preparePlaintextImages(noteId, key)
           await this.assertPreparedImagesComplete(await this.store.listAllImagesForNote(noteId))
         } catch (error) {
-          await this.rollbackPreparedNoteImagesLock(noteId)
+          await this.rollbackExclusive(noteId)
           throw error
         }
       }
-      await this.commitPreparedNoteImagesLock(noteId)
-      await write()
+      await this.commitExclusive(noteId)
+      if ((await this.store.listAllImagesForNote(noteId)).some(meta => !meta.isEncrypted)) {
+        throw new Error('Image lock incomplete. Please retry.')
+      }
       if (await this.notesStore.getSyncState?.(marker) === '1') {
         await this.notesStore.setSyncState?.(marker, '0')
       }
+      // This must be the last fallible step. A caller must always know
+      // whether to revoke the editor session and refresh the note.
+      await write()
     })
-    await this.invalidateNote(noteId)
+    await this.invalidateNote(noteId).catch(() => undefined)
   }
 
   importImage(input: ImportImageInput): Promise<ImportedImage> {
@@ -278,9 +287,7 @@ export class DefaultImageRepository implements ImageRepository {
 
       if (!meta.isEncrypted) {
         // Older clients could close an owner without preparing attachments.
-        const owner = await this.notesStore.getNote(meta.noteId)
-        if (!owner || owner.isLocked || meta.encryption !== null ||
-          await this.notesStore.getSyncState?.('images:await-lock:' + meta.noteId) === '1') return null
+        if (meta.encryption !== null || (await this.blockedOwners([meta.noteId])).size) return null
         return blob
       }
 
@@ -321,17 +328,25 @@ export class DefaultImageRepository implements ImageRepository {
     }
   }
 
-  async lockNoteImages(noteId: NoteId): Promise<void> {
+  lockNoteImages(noteId: NoteId): Promise<void> {
+    return this.withImageSnapshot(() => this.lockExclusive(noteId))
+  }
+
+  private async lockExclusive(noteId: NoteId): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
-    await this.commitPreparedNoteImagesLock(parsedNoteId)
+    await this.commitExclusive(parsedNoteId)
     const masterKey = await this.requireCachedMasterKey()
     await this.preparePlaintextImages(parsedNoteId, masterKey)
-    await this.commitPreparedNoteImagesLock(parsedNoteId)
+    await this.commitExclusive(parsedNoteId)
 
     await this.invalidateNote(parsedNoteId)
   }
 
-  async prepareNoteImagesLock(
+  prepareNoteImagesLock(noteId: NoteId, credentials: LockCredentials): Promise<PrepareNoteImagesLockResult> {
+    return this.withImageSnapshot(() => this.prepareExclusive(noteId, credentials))
+  }
+
+  private async prepareExclusive(
     noteId: NoteId,
     credentials: LockCredentials,
   ): Promise<PrepareNoteImagesLockResult> {
@@ -355,23 +370,27 @@ export class DefaultImageRepository implements ImageRepository {
     }
 
     if (note.isLocked) {
-      await this.commitPreparedNoteImagesLock(parsedNoteId)
+      await this.commitExclusive(parsedNoteId)
     } else {
-      await this.rollbackPreparedNoteImagesLock(parsedNoteId)
+      await this.rollbackExclusive(parsedNoteId)
     }
 
     try {
       await this.preparePlaintextImages(parsedNoteId, resolved.masterKey)
       await this.assertPreparedImagesComplete(await this.store.listAllImagesForNote(parsedNoteId))
     } catch (error) {
-      await this.rollbackPreparedNoteImagesLock(parsedNoteId)
+      await this.rollbackExclusive(parsedNoteId)
       throw error
     }
 
     return { recoveryKey: resolved.recoveryKey }
   }
 
-  async commitPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
+  commitPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
+    return this.withImageSnapshot(() => this.commitExclusive(noteId))
+  }
+
+  private async commitExclusive(noteId: NoteId): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
     const all = await this.store.listAllImagesForNote(parsedNoteId)
     await this.commitPreparedImages(all)
@@ -402,7 +421,11 @@ export class DefaultImageRepository implements ImageRepository {
     }
   }
 
-  async rollbackPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
+  rollbackPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
+    return this.withImageSnapshot(() => this.rollbackExclusive(noteId))
+  }
+
+  private async rollbackExclusive(noteId: NoteId): Promise<void> {
     const parsedNoteId = noteIdSchema.parse(noteId)
     const plain = (await this.store.listAllImagesForNote(parsedNoteId)).filter((meta) => !meta.isEncrypted)
     await this.rollbackPreparedImages(plain)
@@ -456,11 +479,10 @@ export class DefaultImageRepository implements ImageRepository {
     }
     const all = await this.store.listAllImages()
     const blocked = new Set(pending.map(entry => entry.meta.id))
-    const owners = new Set(all.filter(meta => !meta.isEncrypted).map(meta => meta.noteId))
-    for (const id of owners) {
-      if (await this.notesStore.getSyncState?.('images:await-lock:' + id) === '1') {
-        throw new Error('Unlock the local vault and retry sync before creating a backup.')
-      }
+    const owners = new Set(all.filter(meta => !meta.isEncrypted && !blocked.has(meta.id))
+      .map(meta => meta.noteId))
+    if ((await this.blockedOwners([...owners])).size) {
+      throw new Error('Unlock the local vault and retry sync before creating a backup.')
     }
     const payloads: BackupImagePayload[] = []
 
@@ -488,7 +510,23 @@ export class DefaultImageRepository implements ImageRepository {
     return this.withImageSnapshot(() => this.restoreExclusive(images))
   }
 
+  private async blockedOwners(ids: NoteId[]): Promise<Set<NoteId>> {
+    if (!ids.length) return new Set()
+    if (this.store.blockedPlaintextOwners) return this.store.blockedPlaintextOwners(ids)
+    const blocked = new Set<NoteId>()
+    for (const id of ids) {
+      const owner = await this.notesStore.getNote(id)
+      if (!owner || owner.isLocked ||
+        await this.notesStore.getSyncState?.('images:await-lock:' + id) === '1') blocked.add(id)
+    }
+    return blocked
+  }
+
   private async restoreExclusive(images: readonly BackupImagePayload[]): Promise<number> {
+    const owners = new Set(images.filter(i => !i.meta.isEncrypted).map(i => i.meta.noteId))
+    if ((await this.blockedOwners([...owners])).size) {
+      throw new Error('Cannot restore plaintext images without an open owner.')
+    }
     let restored = 0
 
     for (const image of images) {
@@ -496,9 +534,6 @@ export class DefaultImageRepository implements ImageRepository {
         continue
       }
 
-      if (!image.meta.isEncrypted && (await this.notesStore.getNote(image.meta.noteId))?.isLocked) {
-        throw new Error('Cannot restore plaintext images into a locked note.')
-      }
       for (const [tier, bytes] of Object.entries(image.tiers)) {
         await this.store.putImageBlob(
           image.meta.id,
@@ -535,7 +570,11 @@ export class DefaultImageRepository implements ImageRepository {
     return expired.length
   }
 
-  async recoverPendingImageOperations(): Promise<void> {
+  recoverPendingImageOperations(): Promise<void> {
+    return this.withImageSnapshot(() => this.recoverExclusive())
+  }
+
+  private async recoverExclusive(): Promise<void> {
     const legacy = new Set<NoteId>()
     const pending = new Map<NoteId, LocalImageMeta[]>()
     const rollback: LocalImageMeta[] = []
@@ -544,8 +583,11 @@ export class DefaultImageRepository implements ImageRepository {
     for (const { meta, ownerLocked } of entries) {
       if (ownerLocked === null) {
         orphans.push(meta.id)
-      } else if (ownerLocked && !meta.isEncrypted && meta.encryption === null) {
-        // No key at cold startup: withhold reads/exports until unlockSweep.
+      } else if (ownerLocked && !meta.isEncrypted &&
+        this.storedTiers(meta).some(tier => !meta.encryption?.[tier])) {
+        // An interrupted legacy sweep left a partial preparation. No active
+        // file was promoted yet. Discard only staged bytes and retry on unlock.
+        if (meta.encryption !== null) rollback.push(meta)
         legacy.add(meta.noteId)
       } else if (ownerLocked || meta.isEncrypted) {
         // Keep the validation barrier per note. A missing tier must stop
@@ -564,7 +606,7 @@ export class DefaultImageRepository implements ImageRepository {
     )
 
     if (this.keyring.getState(this.userId) === 'unlocked') {
-      for (const id of legacy) await this.lockNoteImages(id)
+      for (const id of legacy) await this.lockExclusive(id)
     }
     for (const id of orphans) {
       try {
