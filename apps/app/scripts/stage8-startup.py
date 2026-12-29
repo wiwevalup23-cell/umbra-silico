@@ -28,7 +28,11 @@ def setup(browser, url, count, seed):
 
 
 def verify(page, count):
-    page.wait_for_function("n => document.querySelectorAll('.sn-note-card').length === n", arg=count)
+    page.wait_for_function("""n => {
+      const rows = document.querySelectorAll('.sn-note-card')
+      return rows.length === n || (rows.length > 1 && rows.length < 100 &&
+        Number(rows[0].closest('li').getAttribute('aria-setsize')) === n)
+    }""", arg=count)
     page.wait_for_selector('.sn-tiptap-prosemirror')
     metrics = page.context.new_cdp_session(page)
     try:
@@ -43,7 +47,11 @@ def verify(page, count):
         document.querySelector('.sn-note-card strong')?.textContent === title""", arg=title)
     search_ms = (perf_counter() - start) * 1000
     search.press('Escape')
-    page.wait_for_function("n => document.querySelectorAll('.sn-note-card').length === n", arg=count)
+    page.wait_for_function("""n => {
+      const rows = document.querySelectorAll('.sn-note-card')
+      return rows.length === n || (rows.length > 1 && rows.length < 100 &&
+        Number(rows[0].closest('li').getAttribute('aria-setsize')) === n)
+    }""", arg=count)
     assert search.evaluate("node => node === document.activeElement")
     return dict(notes=count, heapMiB=round(heap / 2 ** 20, 1), searchMs=round(search_ms, 1))
 

@@ -1,12 +1,15 @@
 import {
-  memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type DragEvent, type ReactNode,
+  memo, useCallback, useLayoutEffect, useMemo, useRef, type DragEvent, type ReactNode,
 } from 'react'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
+import { VirtualNoteRows } from './VirtualNoteRows'
 import { NoteCard } from '@/ui/components/notes/NoteCard'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import { SquircleButton } from '@/ui/components/silicon/SquircleButton'
 import { useTranslation } from '@/ui/i18n/use-translation'
 import { getPersistencePresentation } from '@/ui/note-presentation'
+
+const NoteRows = memo(VirtualNoteRows)
 
 type NoteListProps = {
   activeNoteId: NoteId | null
@@ -125,11 +128,10 @@ export function NoteList({
     onSelectNote, onOpenLockedNote, onDeleteNote, onMoveNote, onDragNoteStart,
   })
   const day = new Date().toDateString()
-  const rows = useMemo(() => notes.map((note, index) => (
-    <li key={note.id} style={{ '--sn-note-index': index } as CSSProperties}>
-      <CardRow actions={actions} active={note.id === activeNoteId} day={day} note={note} />
-    </li>
-  )), [actions, activeNoteId, day, notes])
+  const listRef = useRef<HTMLUListElement>(null)
+  const renderRow = useCallback((note: NoteListItem) => (
+    <CardRow actions={actions} active={note.id === activeNoteId} day={day} note={note} />
+  ), [actions, activeNoteId, day])
   const hasSearch = Boolean(searchQuery.trim())
   const activeNoteHidden = hasSearch && !isSearchPending && activeNoteId !== null
     && activeNoteTitle !== undefined && !notes.some((note) => note.id === activeNoteId)
@@ -244,8 +246,15 @@ export function NoteList({
         </div>
       ) : null}
 
-      <ul aria-busy={isSearchPending} className="sn-note-list" data-long-list={notes.length >= 100 || undefined}>
-        {rows}
+      <ul ref={listRef} aria-busy={isSearchPending} className="sn-note-list">
+        <NoteRows
+          listRef={listRef}
+          notes={notes}
+          activeNoteId={activeNoteId}
+          viewKey={JSON.stringify([scopePath ?? scopeLabel, searchQuery.trim()])}
+          isSearchPending={isSearchPending}
+          renderRow={renderRow}
+        />
       </ul>
 
       <footer className="sn-library-footer">

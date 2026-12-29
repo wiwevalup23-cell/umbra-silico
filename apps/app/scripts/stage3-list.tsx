@@ -51,9 +51,10 @@ globalThis.measure = async (action: string) => {
   await frame()
   const frameMs = globalThis.performance.now() - start
   const cards = globalThis.document.querySelectorAll('.sn-note-card')
-  if (cards.length !== notes.length || cards[active].getAttribute('aria-pressed') !== 'true'
+  if (cards.length >= 100 || cards[0]?.closest('li')?.getAttribute('aria-setsize') !== String(notes.length)
+      || cards[active].getAttribute('aria-pressed') !== 'true'
       || cards[0].querySelector('strong')?.textContent !== notes[0].title) {
     throw new Error('Unexpected rendered selection or title')
   }
-  return { action, ...globalThis.counts, commitMs, frameMs }
+  return { action, mounted: cards.length, ...globalThis.counts, commitMs, frameMs }
 }

@@ -72,7 +72,12 @@ def exercise(browser, url, locale, mobile):
               ?.textContent.includes('Synthetic text')""")
         page.evaluate(startup['seed'], 1000)
         page.reload()
-        page.wait_for_function("() => document.querySelectorAll('.sn-note-card').length === 1000")
+        def wait_for_window():
+            page.wait_for_function("""() => {
+              const count = document.querySelectorAll('.sn-note-card').length
+              return count > 1 && count < 100 && !!document.querySelector('li[aria-setsize="1000"]')
+            }""")
+        wait_for_window()
         cards = page.locator('.sn-note-card')
         listing = page.locator('.sn-note-list')
         search = page.locator('.sn-note-list-shell input[type=search]')
@@ -89,7 +94,19 @@ def exercise(browser, url, locale, mobile):
 
         # Reach a real, distant card by keyboard. An editor update must not
         # replace the list DOM node, reset scrolling or lose desktop focus.
-        target = cards.nth(500)
+        listing.evaluate('node => node.scrollTop = node.scrollHeight / 2')
+        page.wait_for_function("""() => [...document.querySelectorAll('li[aria-posinset]')].some(row => {
+          const pos = Number(row.getAttribute('aria-posinset'))
+          return pos > 450 && pos < 550
+        })""")
+        center = listing.evaluate("""list => {
+          const top = list.getBoundingClientRect().top + list.clientHeight / 2
+          const row = [...list.querySelectorAll('li[aria-posinset]')].find(
+            el => el.getBoundingClientRect().top >= top)
+          return Number(row.getAttribute('aria-posinset'))
+        }""")
+        assert 450 < center < 550, center
+        target = listing.locator(f'li[aria-posinset="{center}"] .sn-note-card')
         target.scroll_into_view_if_needed()
         target.focus()
         selected = target.locator('strong').text_content()
@@ -106,10 +123,15 @@ def exercise(browser, url, locale, mobile):
             assert target.evaluate('node => node === document.activeElement')
             assert abs(listing.evaluate('node => node.scrollTop') - pos) < 3
         assert target.get_attribute('aria-pressed') == 'true'
-        last = cards.last
-        last.scroll_into_view_if_needed()
-        last.focus()
+        target.press('End')
+        last = listing.locator('li[aria-posinset="1000"] .sn-note-card')
+        page.wait_for_function("""() => document.activeElement.matches('li[aria-posinset="1000"] .sn-note-card')""")
         assert last.evaluate('node => node === document.activeElement')
+        last.press('Home')
+        page.wait_for_function("""() => document.activeElement.matches('li[aria-posinset="1"] .sn-note-card')""")
+        page.keyboard.press('Tab')
+        page.keyboard.press('Shift+Tab')
+        assert cards.first.evaluate('node => node === document.activeElement')
 
         search.fill('Synthetic note 842')
         page.wait_for_function("""() => document.querySelectorAll('.sn-note-card').length === 1
@@ -126,7 +148,7 @@ def exercise(browser, url, locale, mobile):
         show_list()
         assert 'Synthetic note 713' in context_label.inner_text()
         search.press('Escape')
-        page.wait_for_function("() => document.querySelectorAll('.sn-note-card').length === 1000")
+        wait_for_window()
         assert search.input_value() == '' and search.evaluate('node => node === document.activeElement')
         assert context_label.count() == 0
 
@@ -156,7 +178,8 @@ def exercise(browser, url, locale, mobile):
             first.scroll_into_view_if_needed()
             first.drag_to(folder)
             check_move()
-        assert cards.count() == 1000
+        wait_for_window()
+        assert 1 < cards.count() < 100
         assert not errors, errors
         print(json.dumps({'locale': locale, 'viewport': size, 'cards': cards.count(),
                           'searchEscape': True, 'switcherOutsideFilter': True,
