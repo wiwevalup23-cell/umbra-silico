@@ -32,8 +32,10 @@ async fn execute_sqlite_transaction(
                 query = query.bind(None::<JsonValue>);
             } else if let Some(value) = value.as_str() {
                 query = query.bind(value.to_owned());
-            } else if let Some(value) = value.as_number() {
-                query = query.bind(value.as_f64().unwrap_or_default());
+            } else if let Some(value) = value.as_i64() {
+                query = query.bind(value);
+            } else if let Some(value) = value.as_f64() {
+                query = query.bind(value);
             } else {
                 query = query.bind(value);
             }

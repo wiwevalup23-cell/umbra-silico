@@ -144,7 +144,7 @@ def run(mode):
                 shutil.copy2(Path('src-tauri') / name, src)
             for name in ['capabilities', 'icons', 'src']:
                 shutil.copytree(Path('src-tauri') / name, src / name)
-            cache = Path('node_modules/.umbra-stage8-target').resolve()
+            cache = Path('node_modules/.umbra-stage9-target').resolve()
             build = os.environ.copy()
             build.update(CARGO_TARGET_DIR=str(cache), CARGO_PROFILE_DEV_DEBUG='0',
                          CARGO_BUILD_JOBS='1', CARGO_INCREMENTAL='0')
