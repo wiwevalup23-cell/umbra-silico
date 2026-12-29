@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import type { ImportedImage } from '@/repository/contracts'
 import type {
   ImageSourceResolver,
@@ -32,19 +33,17 @@ export function useNoteImagesViewModel(noteId: NoteId | null): NoteImagesViewMod
   )
   const images = useLiveQuery(liveQuery)
 
-  return {
-    images,
-    resolver,
-    async importImage(targetNoteId, file) {
-      if (!imageRepository) {
-        throw new Error('Images are unavailable in this build.')
-      }
+  const importImage = useCallback(async (targetNoteId: NoteId, file: File) => {
+    if (!imageRepository) {
+      throw new Error('Images are unavailable in this build.')
+    }
 
-      return imageRepository.importImage({
-        noteId: targetNoteId,
-        file,
-        fileName: file.name || null,
-      })
-    },
-  }
+    return imageRepository.importImage({
+      noteId: targetNoteId,
+      file,
+      fileName: file.name || null,
+    })
+  }, [imageRepository])
+
+  return { images, resolver, importImage }
 }

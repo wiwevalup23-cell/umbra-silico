@@ -252,3 +252,77 @@ it('distinguishes a committed restore from a failed history refresh and ignores 
   expect(current.isRestoring).toBe(false)
   expect(current.error).toBeNull()
 })
+
+it('mounts an editable note before the library resolves and preserves it on list refresh', async () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const database = createDexieDatabase('stage10-priority-' + crypto.randomUUID())
+  cleanup.push(() => database.delete())
+  const store = new DexieNotesStore({ database })
+  const repository = new DefaultNoteRepository({ localStore: store, userId, deviceId })
+  const sibling = await repository.createNote({ title: 'Sibling' })
+  const id = await repository.createNote({ title: 'Ready first' })
+  const listNotes = store.listNotes.bind(store)
+  let resume!: () => void
+  const pending = new Promise<void>(ready => { resume = ready })
+  const list = vi.spyOn(store, 'listNotes').mockImplementation(async ids => {
+    await pending
+    return listNotes(ids)
+  })
+  const read = vi.spyOn(store, 'getWorkspaceNote')
+  useAppUiStore.getState().setActiveNote(id)
+  const { render, container } = mount()
+  render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
+  const title = () => container.querySelector<HTMLInputElement>('#sn-editor-title')
+  const body = () => container.querySelector('.sn-tiptap-prosemirror[contenteditable="true"]')
+  try {
+    await waitUntil(() => !!body() && title()?.value === 'Ready first' && list.mock.calls.length > 0)
+    expect(read.mock.invocationCallOrder[0]).toBeLessThan(list.mock.invocationCallOrder[0])
+    expect(container.querySelectorAll('.sn-note-card')).toHaveLength(0)
+    const editor = body()
+    const input = title()!
+    input.focus()
+    input.setSelectionRange(1, 4)
+    resume()
+    await waitUntil(() => container.querySelectorAll('.sn-note-card').length === 2)
+    expect(body()).toBe(editor)
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([1, 4])
+    const requests = list.mock.calls.length
+    act(() => useAppUiStore.getState().setActiveNote(sibling))
+    await waitUntil(() => title()?.value === 'Sibling')
+    expect(list).toHaveBeenCalledTimes(requests)
+  } finally { resume() }
+})
+
+it('opens the library even if the initial note is stalled and honours a later selection', async () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const database = createDexieDatabase('stage10-stalled-' + crypto.randomUUID())
+  cleanup.push(() => database.delete())
+  const store = new DexieNotesStore({ database })
+  const repository = new DefaultNoteRepository({ localStore: store, userId, deviceId })
+  const sibling = await repository.createNote({ title: 'Available' })
+  const id = await repository.createNote({ title: 'Blocked' })
+  let resume!: () => void
+  const pending = new Promise<void>(ready => { resume = ready })
+  const read = store.getWorkspaceNote.bind(store)
+  vi.spyOn(store, 'getWorkspaceNote').mockImplementation(async (target, limit) => {
+    if (target === id) await pending
+    return read(target, limit)
+  })
+  useAppUiStore.getState().setActiveNote(id)
+  const { render, container } = mount()
+  render(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>)
+  try {
+    await waitUntil(() => container.querySelectorAll('.sn-note-card').length === 2)
+    const other = [...container.querySelectorAll<HTMLButtonElement>('.sn-note-card')]
+      .find(button => button.textContent?.includes('Available'))!
+    act(() => other.click())
+    await waitUntil(() => container.querySelector<HTMLInputElement>('#sn-editor-title')?.value === 'Available')
+    await act(async () => { resume(); await pending })
+    expect(useAppUiStore.getState().activeNoteId).toBe(sibling)
+  } finally { resume() }
+})

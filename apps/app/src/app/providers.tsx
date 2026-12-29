@@ -5,7 +5,7 @@ import { detectPlatform } from '@/platform'
 import { createSyncEngine, type SyncEngine } from '@/sync'
 import { readSiliconSupabaseConfig } from '@/sync/supabase/supabase-config'
 import { publicAsset } from '@/shared/public-asset'
-import { RepositoryProvider, SyncEngineProvider } from '@/viewmodel'
+import { RepositoryProvider, SyncEngineProvider, useAppUiStore } from '@/viewmodel'
 
 function ProviderState({ error }: { error?: string }) {
   return (
@@ -72,7 +72,13 @@ export function AppProviders({ children }: PropsWithChildren) {
           }
         }
 
+        // Read just an indexed candidate, before the first list projection.
+        // If a driver cannot provide one the ordinary selection effect wins.
+        if (cancelled) return
+        const first = await nextRepository.firstVisibleNoteId?.().catch(() => null)
         if (!cancelled) {
+          const ui = useAppUiStore.getState()
+          if (first && !ui.activeNoteId && ui.activeFolderId === undefined) ui.setActiveNote(first)
           setRepository(nextRepository)
           setImageRepository(nextImageRepository)
           setSyncEngine(nextSyncEngine)

@@ -11,6 +11,7 @@ import { useAppUiStore } from '@/viewmodel/app-ui-store'
 import {
   createStaticLiveQuery,
   useLiveQuery,
+  useLiveQueryLoading,
   useOwnedLiveQuery,
 } from '@/viewmodel/live-query-view-model'
 import { useImageRepository, useNoteRepository } from '@/viewmodel/repository-hooks'
@@ -18,6 +19,7 @@ import { useSyncEngine } from '@/viewmodel/sync-engine-hooks'
 
 export type ActiveNoteViewModel = {
   activeNoteId: NoteId | null
+  isLoading: boolean
   note: NoteDetail | null
   openEditorSession(noteId: NoteId): {
     saveDocument(document: NoteDocument): Promise<number>
@@ -46,6 +48,7 @@ export function useActiveNoteViewModel(): ActiveNoteViewModel {
     null,
   )
   const note = useLiveQuery(liveQuery)
+  const isLoading = useLiveQueryLoading(liveQuery)
 
   const updateDocument = useCallback(
     async (noteId: NoteId, document: NoteDocument, session?: NoteWriteSession) => {
@@ -94,18 +97,20 @@ export function useActiveNoteViewModel(): ActiveNoteViewModel {
     }
   }, [repository, updateDocument, updateTitle])
 
+  const updateProperties = useCallback(async (noteId: NoteId, properties: NoteProperties) => {
+    const localRevision = await repository.updateNote(noteId, { properties })
+    syncEngine?.requestSync('outbox-change')
+    return localRevision
+  }, [repository, syncEngine])
+
   return {
     activeNoteId,
+    isLoading,
     note,
     setActiveNote,
     openEditorSession,
     updateDocument,
     updateTitle,
-    async updateProperties(noteId, properties) {
-      const localRevision = await repository.updateNote(noteId, { properties })
-      syncEngine?.requestSync('outbox-change')
-
-      return localRevision
-    },
+    updateProperties,
   }
 }

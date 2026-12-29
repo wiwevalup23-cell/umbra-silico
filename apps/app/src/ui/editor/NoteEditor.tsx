@@ -530,9 +530,15 @@ export function NoteEditor({
     // The ref is set once the rAF actually fires, not when it's scheduled:
     // StrictMode's mount→cleanup→mount cancels the first rAF, and marking the
     // ref up front would make the second (real) pass see it as already done.
+    const before = document.activeElement
     const focusFrame = window.requestAnimationFrame(() => {
       didFocusEmptyNoteRef.current = true
-      editor.commands.focus('start')
+      // Do not steal a title selection or a new search while a lazy editor
+      // mounts. ProseMirror starts an empty document at the first position.
+      const current = document.activeElement
+      if (editor.isDestroyed || !editor.isEmpty || current?.matches('input, textarea') ||
+          (current !== before && current !== document.body)) return
+      editor.view.focus()
     })
 
     return () => window.cancelAnimationFrame(focusFrame)

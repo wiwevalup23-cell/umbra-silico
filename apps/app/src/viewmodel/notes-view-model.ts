@@ -5,10 +5,11 @@ import {
   noteListQuerySchema,
   type CreateNoteInput,
   type NoteId,
+  type NoteListItem,
   type NoteListQuery,
 } from '@/shared/contracts'
 import { useAppUiStore } from '@/viewmodel/app-ui-store'
-import { useLiveQuery, useLiveQueryLoading, useOwnedLiveQuery } from '@/viewmodel/live-query-view-model'
+import { createStaticLiveQuery, useLiveQuery, useLiveQueryLoading, useOwnedLiveQuery } from '@/viewmodel/live-query-view-model'
 import { useNoteRepository } from '@/viewmodel/repository-hooks'
 import { useSyncEngine } from '@/viewmodel/sync-engine-hooks'
 
@@ -37,7 +38,7 @@ export type NotesViewModel = {
   selectNote(noteId: NoteId | null): void
 }
 
-export function useNotesViewModel(query: NoteListQuery = {}): NotesViewModel {
+export function useNotesViewModel(query: NoteListQuery = {}, deferList = false): NotesViewModel {
   const repository = useNoteRepository()
   const syncEngine = useSyncEngine()
   const activeNoteId = useAppUiStore((state) => state.activeNoteId)
@@ -56,11 +57,11 @@ export function useNotesViewModel(query: NoteListQuery = {}): NotesViewModel {
     [folderId, includeDeleted, search],
   )
   const liveQuery = useOwnedLiveQuery(
-    () => repository.liveNoteList(liveQueryInput),
-    [repository, liveQueryInput],
+    () => deferList ? createStaticLiveQuery<NoteListItem[]>([]) : repository.liveNoteList(liveQueryInput),
+    [deferList, repository, liveQueryInput],
   )
   const notes = useLiveQuery(liveQuery)
-  const isLoading = useLiveQueryLoading(liveQuery)
+  const isLoading = useLiveQueryLoading(liveQuery) || deferList
 
   return {
     activeNoteId,
@@ -89,11 +90,11 @@ export function useNotesViewModel(query: NoteListQuery = {}): NotesViewModel {
 
 /** Keeps the input immediate while store scans trail typing. Clearing bypasses
  * the debounce so an old non-matching query cannot keep the library hidden. */
-export function useNotesSearchViewModel(query: Omit<NoteListQuery, 'search'> = {}) {
+export function useNotesSearchViewModel(query: Omit<NoteListQuery, 'search'> = {}, deferList = false) {
   const [searchQuery, setSearchQuery] = useState('')
   const debouncedSearch = useDebouncedValue(searchQuery, searchDebounceMs)
   const search = searchQuery.trim() ? debouncedSearch : ''
-  const notes = useNotesViewModel({ ...query, search })
+  const notes = useNotesViewModel({ ...query, search }, deferList && !searchQuery)
   return {
     ...notes,
     isFiltered: query.folderId !== undefined || Boolean(search.trim()),

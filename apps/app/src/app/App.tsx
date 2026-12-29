@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import brandEmblemUrl from '../../src-tauri/icons/128x128@2x.png'
 import { useNoteLocation } from '@/viewmodel/note-location-view-model'
 import { AppProviders } from '@/app/providers'
@@ -9,7 +9,7 @@ import { LockedNoteNotice } from '@/ui/components/notes/LockedNoteNotice'
 import { noteDragType } from '@/ui/components/notes/note-drag'
 import { NoteList } from '@/ui/components/notes/NoteList'
 import { TrashView } from '@/ui/components/notes/TrashView'
-import { WorkspaceInspector } from '@/ui/components/notes/WorkspaceInspector'
+import { WorkspaceInspector as Inspector } from '@/ui/components/notes/WorkspaceInspector'
 import { MobileTabBar } from '@/ui/components/silicon/MobileTabBar'
 import { SquircleButton } from '@/ui/components/silicon/SquircleButton'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
@@ -34,8 +34,9 @@ import {
 
 // The editor drags TipTap, ProseMirror and KaTeX behind it, so it loads on
 // demand and the library renders on first paint instead of waiting for it.
+const WorkspaceInspector = memo(Inspector)
 const EditorShell = lazy(async () => ({
-  default: (await import('@/ui/editor')).EditorShell,
+  default: memo((await import('@/ui/editor')).EditorShell),
 }))
 const ChatShell = lazy(async () => ({
   default: (await import('@/ui/components/chat')).ChatShell,
@@ -94,14 +95,40 @@ export function AppWorkspace() {
   const editorPanelRef = useRef<HTMLElement>(null)
   const { isNarrow, mobileTab, setMobileTab } = layout
 
+  const activeNoteViewModel = useActiveNoteViewModel()
+  const [startupId, setStartupId] = useState(activeNoteViewModel.activeNoteId)
+  const [listReleased, setListReleased] = useState(false)
   const foldersViewModel = useFoldersViewModel()
+  const openingFirst = startupId !== null && startupId === activeNoteViewModel.activeNoteId &&
+    foldersViewModel.activeFolderId === undefined && libraryMode === 'notes' && !isHomeView
+  // Bound the head start: a slow or missing page must never block navigation.
+  useEffect(() => {
+    if (!openingFirst) return
+    const timer = window.setTimeout(() => setListReleased(true), 300)
+    return () => window.clearTimeout(timer)
+  }, [openingFirst])
+  // Release the list after the active document has had an opportunity to
+  // mount. Later switches never tear down an existing list subscription.
+  const { isLoading: loadingNote, note: loadedNote, setActiveNote } = activeNoteViewModel
+  useEffect(() => {
+    if (!startupId || (openingFirst && loadingNote)) return
+    const release = () => {
+      setStartupId(null)
+      if (openingFirst && (!loadedNote || loadedNote.deletedAt)) setActiveNote(null)
+    }
+    if (typeof requestAnimationFrame === 'undefined') {
+      const timer = setTimeout(release, 0)
+      return () => clearTimeout(timer)
+    }
+    const frame = requestAnimationFrame(release)
+    return () => cancelAnimationFrame(frame)
+  }, [startupId, openingFirst, loadingNote, loadedNote, setActiveNote])
   const notesViewModel = useNotesSearchViewModel({
     folderId: libraryMode === 'notes' ? foldersViewModel.activeFolderId : undefined,
-  })
+  }, openingFirst && !listReleased)
   const { searchQuery, setSearchQuery } = notesViewModel
   const trashViewModel = useTrashViewModel()
   const noteLocation = useNoteLocation()
-  const activeNoteViewModel = useActiveNoteViewModel()
   const noteImagesViewModel = useNoteImagesViewModel(
     activeNoteViewModel.note && !activeNoteViewModel.note.isLocked
       ? activeNoteViewModel.note.id
@@ -117,7 +144,8 @@ export function AppWorkspace() {
 
   const selectedNoteId = notesViewModel.activeNoteId
   const firstNoteId = notesViewModel.notes[0]?.id ?? null
-  const activeNote = isHomeView || libraryMode === 'trash' ? null : activeNoteViewModel.note
+  const activeNote = isHomeView || libraryMode === 'trash' || (openingFirst && loadedNote?.deletedAt)
+    ? null : loadedNote
   const chatViewModel = useChatViewModel(activeNote, activeNoteViewModel.updateDocument)
 
   useEffect(() => {
@@ -351,6 +379,11 @@ export function AppWorkspace() {
     noteId: activeNoteViewModel.note?.id ?? null,
     sendImageMessage: chatViewModel.sendImageMessage,
   })
+
+  const openHistory = useCallback(() => {
+    runWithSavedEditor(() => openOverlay({ kind: 'history' }))
+  }, [openOverlay, runWithSavedEditor])
+  const openSettings = useCallback(() => openOverlay({ kind: 'settings' }), [openOverlay])
 
   const handleRevealImage = useCallback((imageId: string) => {
     // On mobile the gallery lives in the Details tab; jump to the editor
@@ -679,14 +712,8 @@ export function AppWorkspace() {
                 onChangeProperties={activeNoteViewModel.updateProperties}
                 onRevealImage={handleRevealImage}
                 onCollapse={isNarrow ? undefined : layout.collapseInspector}
-                onOpenHistory={
-                  activeNote
-                    ? () => runWithSavedEditor(() => openOverlay({ kind: 'history' }))
-                    : undefined
-                }
-                onOpenSettings={
-                  isNarrow ? () => openOverlay({ kind: 'settings' }) : undefined
-                }
+                onOpenHistory={activeNote ? openHistory : undefined}
+                onOpenSettings={isNarrow ? openSettings : undefined}
               />
             </aside>
           )}
