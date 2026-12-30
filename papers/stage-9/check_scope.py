@@ -18,6 +18,17 @@ paths = set()
 for args in [("diff","--name-only","--no-renames","-z",base),("diff","--name-only","--cached","--no-renames","-z",base),("ls-files","-o","--exclude-standard","-z")]:
     paths.update(filter(None,git(*args).split("\0")))
 docs = {"AGENTS.md","STATUS.md","HANDOFF.md","PROJECT_MAP.md","papers/stage-1.1/NEON-RESULT.md","papers/handoff-2026-12-27/HANDOFF-ARCHIVE.md","apps/app/package.json","apps/app/package-lock.json"}
+# The archived plans are frozen except for their two links to the moved handoff.
+for plan in ("papers/stage-2/PLAN.md", "papers/stage-3/PLAN.md"):
+    if plan in paths:
+        original = check_output(["git", "show", f"{base}:{plan}"])
+        repaired = original.replace(
+            "../../HANDOFF.md#5-дальнейший-план".encode(),
+            "../handoff-2026-12-27/HANDOFF-ARCHIVE.md#5-дальнейший-план".encode(),
+        )
+        for version in (Path(plan).read_bytes(), check_output(["git", "show", f":{plan}"])):
+            require(version in (original, repaired), "Unexpected archived plan change: " + plan)
+        docs.add(plan)
 allowed = ("papers/stage-9/","papers/stage-10/","apps/app/src/","apps/app/src-tauri/src/","apps/app/scripts/stage")
 bad = sorted(p for p in paths if p not in docs and not p.startswith(allowed))
 require(not bad, "Outside scope " + str(bad))
