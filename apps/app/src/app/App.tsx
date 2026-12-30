@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, lazy, memo, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import brandEmblemUrl from '../../src-tauri/icons/128x128@2x.png'
 import { useNoteLocation } from '@/viewmodel/note-location-view-model'
 import { AppProviders } from '@/app/providers'
@@ -37,15 +37,24 @@ const WorkspaceInspector = memo(Inspector)
 // Load TipTap, ProseMirror and KaTeX only for an editor candidate. A chat
 // keeps its own lazy entry, and the hint never supplies document contents.
 const loadEditor = () => import('@/ui/editor')
-let preparedEditor: Awaited<ReturnType<typeof loadEditor>> | undefined
-async function preloadEditor() {
-  preparedEditor = await loadEditor()
+function createEditorLoader() {
+  // The bundler caches module bytes. Readiness, pending imports and rejected
+  // lazy components belong to this React root only.
+  let prepared: Awaited<ReturnType<typeof loadEditor>> | undefined
+  const LazyEditor = lazy(async () => ({ default: (await loadEditor()).EditorShell }))
+  return {
+    async preload() { prepared = await loadEditor() },
+    surface: () => prepared?.EditorShell ?? LazyEditor,
+  }
 }
-const LazyEditor = lazy(async () => ({ default: (await loadEditor()).EditorShell }))
-const EditorShell = memo(function EditorShell(props: EditorShellProps) {
+
+const EditorLoaderContext = createContext<ReturnType<typeof createEditorLoader> | null>(null)
+const EditorShell = memo(function EditorShell({
+  loader, ...props
+}: EditorShellProps & { loader: ReturnType<typeof createEditorLoader> }) {
   // A finished preload can mount synchronously. Keep the chosen component
   // identity for this writer even if an in-flight import resolves later.
-  const [Surface] = useState(() => preparedEditor?.EditorShell ?? LazyEditor)
+  const [Surface] = useState(loader.surface)
   return <Surface {...props} />
 })
 const ChatShell = lazy(async () => ({
@@ -55,10 +64,13 @@ const ChatShell = lazy(async () => ({
 type LibraryMode = 'notes' | 'trash'
 
 export function App() {
+  const [loader] = useState(createEditorLoader)
   return (
-    <AppProviders preloadEditor={preloadEditor}>
-      <LocalizedWorkspace />
-    </AppProviders>
+    <EditorLoaderContext.Provider value={loader}>
+      <AppProviders preloadEditor={loader.preload}>
+        <LocalizedWorkspace />
+      </AppProviders>
+    </EditorLoaderContext.Provider>
   )
 }
 
@@ -91,6 +103,9 @@ function StartupSurface({ onReady }: { onReady: () => () => void }) {
 }
 
 export function AppWorkspace() {
+  const rootLoader = useContext(EditorLoaderContext)
+  // Keep the fallback above Suspense even when embedding a workspace directly.
+  const [editorLoader] = useState(() => rootLoader ?? createEditorLoader())
   const { t } = useTranslation()
   const layout = useWorkspaceLayout()
   const { close: closeOverlay, open: openOverlay, toggle: toggleOverlay } = useOverlayActions()
@@ -114,7 +129,7 @@ export function AppWorkspace() {
 
   const activeNoteViewModel = useActiveNoteViewModel()
   const foldersViewModel = useFoldersViewModel()
-  const { deferList, opening, onSurfaceReady } = useWorkspaceStartup(
+  const { deferList, opening, onSurfaceReady, cancelHintForSearch } = useWorkspaceStartup(
     activeNoteViewModel,
     foldersViewModel.activeFolderId === undefined && libraryMode === 'notes' && !isHomeView,
   )
@@ -122,6 +137,10 @@ export function AppWorkspace() {
     folderId: libraryMode === 'notes' ? foldersViewModel.activeFolderId : undefined,
   }, deferList && !isNarrow)
   const { searchQuery, setSearchQuery } = notesViewModel
+  const changeSearch = useCallback((value: string) => {
+    if (value) cancelHintForSearch()
+    setSearchQuery(value)
+  }, [cancelHintForSearch, setSearchQuery])
   const trashViewModel = useTrashViewModel()
   const noteLocation = useNoteLocation()
   const noteImagesViewModel = useNoteImagesViewModel(
@@ -168,7 +187,7 @@ export function AppWorkspace() {
   }, [closeOverlay, toggleOverlay])
 
   useEffect(() => {
-    if (!isHomeView && !selectedNoteId && firstNoteId) {
+    if (!isHomeView && !selectedNoteId && firstNoteId && !notesViewModel.isSearchPending) {
       notesViewModel.selectNote(firstNoteId)
     }
   }, [firstNoteId, isHomeView, notesViewModel, selectedNoteId])
@@ -615,7 +634,7 @@ export function AppWorkspace() {
                   onOpenLockedNote={handleOpenLockedNote}
                   onOpenTrash={handleOpenTrash}
                   onMoveNote={(noteId) => openOverlay({ kind: 'moveNote', noteId })}
-                  onSearchChange={setSearchQuery}
+                  onSearchChange={changeSearch}
                   onSelectNote={handleSelectNote}
                   pendingOperations={visiblePendingOperations}
                   searchQuery={searchQuery}
@@ -680,6 +699,7 @@ export function AppWorkspace() {
               />
             ) : (
               <EditorShell
+                loader={editorLoader}
                 key={editorGeneration}
                 editorApiRef={editorApiRef}
                 imageResolver={noteImagesViewModel.resolver}

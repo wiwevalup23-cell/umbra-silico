@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { NoteId } from '@/shared/contracts'
 import type { ActiveNoteViewModel } from './active-note-view-model'
 import { useAppUiStore } from './app-ui-store'
@@ -26,6 +26,13 @@ export function useWorkspaceStartup(
     () => activeNoteId ?? (eligible && (selection || repository.firstVisibleNoteId) ? undefined : null),
   )
   const [released, setReleased] = useState(false)
+  const searchStarted = useRef(false)
+  const cancelHintForSearch = useCallback(() => {
+    // The promise can resolve in the same turn as the input event, before
+    // React has committed the query or cleaned up the probing effect.
+    searchStarted.current = true
+    setCandidate(current => current === undefined ? null : current)
+  }, [])
   const onSurfaceReady = useCallback(() => afterFrame(() => setCandidate(null)), [])
   const probing = eligible && candidate === undefined && !activeNoteId
   const opening = eligible && candidate != null && candidate === activeNoteId
@@ -52,7 +59,7 @@ export function useWorkspaceStartup(
     if (!hint) return
     let cancelled = false
     void hint.catch(() => null).then(first => {
-      if (cancelled) return
+      if (cancelled || searchStarted.current) return
       const ui = useAppUiStore.getState()
       if (ui.activeNoteId || ui.activeFolderId !== undefined) return
       setCandidate(first)
@@ -73,5 +80,5 @@ export function useWorkspaceStartup(
     })
   }, [candidate, probing, released, opening, loadingSurface, isLoading, note, setActiveNote])
 
-  return { deferList: waiting && !released, opening, onSurfaceReady }
+  return { deferList: waiting && !released, opening, onSurfaceReady, cancelHintForSearch }
 }

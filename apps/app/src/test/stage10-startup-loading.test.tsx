@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto'
-import { act, useContext, useEffect, type ReactNode } from 'react'
+import { StrictMode, act, useContext, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppWorkspace } from '@/app/App'
 import { AppProviders } from '@/app/providers'
 import { createUnavailableNoteRepository } from '@/repository/note-repository'
 import { createDraftLocalNote, deviceIdSchema, noteIdSchema, userIdSchema, type NoteId } from '@/shared/contracts'
+import { useActiveNoteViewModel, useWorkspaceStartup } from '@/viewmodel'
 import { useAppUiStore } from '@/viewmodel/app-ui-store'
 import { createStaticLiveQuery } from '@/viewmodel/live-query-view-model'
 import { StartupSelectionContext } from '@/viewmodel/repository-context'
@@ -151,4 +152,60 @@ it('waits for the desktop surface to commit before starting a full library query
   await act(async () => { await new Promise<number>(resolve => requestAnimationFrame(resolve)) })
   expect(ready).toHaveBeenCalledWith(true)
   expect(ready).toHaveBeenCalledTimes(1)
+})
+
+it('N4b discards a late startup hint as soon as search begins, before debounce', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let resolve!: (id: NoteId) => void
+  const selection = new Promise<NoteId>(done => { resolve = done })
+  const repository = createUnavailableNoteRepository()
+  const open = vi.fn(() => createStaticLiveQuery(null))
+  repository.liveWorkspaceNote = open
+  const host = await mount(
+    <RepositoryProvider repository={repository} startupSelection={selection}><AppWorkspace /></RepositoryProvider>,
+  )
+  const search = host.querySelector<HTMLInputElement>('.sn-note-list-shell input[type="search"]')!
+  search.focus()
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'chosen')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    resolve(id)
+    await selection
+  })
+  expect(open).not.toHaveBeenCalled()
+  expect(useAppUiStore.getState().activeNoteId).toBeNull()
+  expect(document.activeElement).toBe(search)
+  expect(search.value).toBe('chosen')
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('N1 cancels startup fallback timers and readiness frames on StrictMode unmount', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+  const repository = createUnavailableNoteRepository()
+  const note = createDraftLocalNote({
+    id, userId: userIdSchema.parse('test'), deviceId: deviceIdSchema.parse('device'),
+    now: '2026-12-30T01:20:00.000Z', title: 'Ready',
+  })
+  repository.liveWorkspaceNote = () => createStaticLiveQuery(note)
+  function Probe() {
+    const active = useActiveNoteViewModel()
+    const { opening, onSurfaceReady } = useWorkspaceStartup(active, true)
+    useEffect(() => {
+      if (opening && active.note) return onSurfaceReady()
+    }, [opening, active.note, onSurfaceReady])
+    return null
+  }
+  let release!: (id: NoteId) => void
+  const selection = new Promise<NoteId>(resolve => { release = resolve })
+  const baseline = vi.getTimerCount()
+  await mount(<StrictMode><RepositoryProvider repository={repository} startupSelection={selection}>
+    <Probe />
+  </RepositoryProvider></StrictMode>)
+  expect(vi.getTimerCount()).toBeGreaterThan(baseline)
+  await act(async () => { release(id); await selection })
+  expect(useAppUiStore.getState().activeNoteId).toBe(id)
+  expect(vi.getTimerCount()).toBeGreaterThanOrEqual(baseline + 2)
+  cleanup.pop()!()
+  expect(vi.getTimerCount()).toBe(baseline)
 })
