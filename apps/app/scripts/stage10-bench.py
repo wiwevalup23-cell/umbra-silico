@@ -2,6 +2,7 @@
 
 python3 scripts/stage10-bench.py --dist dist --sizes 1000 10000 --repeats 3
 python3 scripts/stage10-bench.py --dist dist --mode input --repeats 3
+python3 scripts/stage10-bench.py --dist dist --mode edit --sizes 10000 --repeats 3
 JSON goes to stdout, progress to stderr. All times are milliseconds. The startup
 clock begins at navigation, not at process launch. Frame intervals measure rAF
 callbacks during scripted scrolling, not GPU presentation or physical input lag.
@@ -169,9 +170,28 @@ EDGE = """async (list, index) => {
 
 # Only the input scenario instruments serialization. Observe the natural
 # debounce and the actual write transaction, without forcing save or blur.
-INPUT = """(root, {token, paragraphs}) => {
+INPUT = """(root, {token, paragraphs, trackReads}) => {
   if (root.querySelectorAll('p').length !== paragraphs) throw Error('unexpected document length')
   const data = window.inputBench = {keys:[], stringifyMs:[], documentToJsonMs:[], longTasksMs:[]}
+  if (trackReads) {
+    data.metadataReads = []
+    for (const source of [IDBObjectStore, IDBIndex]) {
+      for (const method of ['get', 'getAll', 'getAllKeys', 'openCursor', 'openKeyCursor']) {
+        const read = source.prototype[method]
+        source.prototype[method] = function(...args) {
+          const req = read.apply(this, args)
+          const store = this.objectStore ?? this
+          if (store.name === 'noteList' && store.transaction.mode === 'readonly') {
+            req.addEventListener('success', () => {
+              data.metadataReads.push({method, rows:Array.isArray(req.result)
+                ? req.result.length : Number(req.result != null)})
+            })
+          }
+          return req
+        }
+      }
+    }
+  }
   const observer = new MutationObserver(() => {
     if (!document.querySelector('.sn-note-card__preview')?.textContent.includes(token)) return
     data.lastKeyToPreviewMs = performance.now() - data.keys.at(-1).start
@@ -311,12 +331,12 @@ def measure_list(page, count):
     return dict(initial=initial, afterScroll=after, scroll=scroll, lastRow=end, firstRow=top)
 
 
-def measure_input(page, paragraphs=1000):
+def measure_input(page, paragraphs=1000, track_reads=False):
     token = "pico729x"
     editor = page.locator(EDITOR)
     editor.focus()
     page.keyboard.press("Control+Home")
-    settings = dict(token=token, paragraphs=paragraphs)
+    settings = dict(token=token, paragraphs=paragraphs, trackReads=track_reads)
     editor.evaluate(INPUT, settings)
     page.keyboard.type(token, delay=55)
     page.wait_for_function("() => inputBench.lastKeyToCommitMs !== undefined", timeout=15000)
@@ -324,10 +344,12 @@ def measure_input(page, paragraphs=1000):
     result = page.evaluate(VERIFY_SAVE, settings)
     if len(result["keys"]) != len(token):
         raise RuntimeError("Unexpected number of input events")
+    if track_reads and (result['operations'] != 1 or not result['metadataReads']):
+        raise RuntimeError('Expected one persisted operation and an observed metadata refresh')
     return dict(input=result)
 
 
-def measure(chromium, profile, url, count, large, first=False):
+def measure(chromium, profile, url, count, large, first=False, edit=False):
     page = open_page(chromium, profile, url)
     errors = []
     try:
@@ -339,7 +361,12 @@ def measure(chromium, profile, url, count, large, first=False):
           await document.fonts.ready
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         }""")
-        details = measure_input(page, 3 if first else 1000) if large or first else measure_list(page, count)
+        if edit:
+            # Distinguish editing an already published list from racing startup.
+            page.locator('.sn-note-card').nth(1).wait_for()
+            details = measure_input(page, 3, track_reads=True)
+        else:
+            details = measure_input(page, 3 if first else 1000) if large or first else measure_list(page, count)
         if errors:
             raise RuntimeError(errors)
         return dict(browser=page.evaluate("navigator.userAgent"), **page.evaluate("window.bench"), **details)
@@ -352,7 +379,7 @@ def main():
     parser.add_argument("--dist", type=Path, default=Path("dist"))
     parser.add_argument("--sizes", type=int, nargs="+", default=[1000, 10000])
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--mode", choices=["list", "input", "first"], default="list",
+    parser.add_argument("--mode", choices=["list", "input", "first", "edit"], default="list",
                         help="input uses one note with 1000 paragraphs, ignoring --sizes")
     args = parser.parse_args()
     if not (args.dist / "index.html").is_file():
@@ -374,7 +401,8 @@ def main():
                     profile = str(Path(root) / str(repeat if edits else 0))
                     if edits or repeat == 1:
                         seed_profile(pw.chromium, profile, url, count, large)
-                    sample = measure(pw.chromium, profile, url, count, large, args.mode == 'first')
+                    sample = measure(pw.chromium, profile, url, count, large,
+                                     first=args.mode == 'first', edit=args.mode == 'edit')
                     report["samples"].append(dict(notes=count, repeat=repeat, **sample))
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

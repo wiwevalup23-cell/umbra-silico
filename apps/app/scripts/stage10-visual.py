@@ -111,6 +111,37 @@ def capture(page, args, name):
     return result
 
 
+# Check computed values during the scroll event, before any idle timer can fire.
+SCROLL_STYLE = """async list => {
+  const row = list.querySelector('li[data-row-index="3"] .sn-note-card')
+  const active = list.querySelector('.sn-note-card[aria-pressed=true]')
+  const shadows = () => [row, active].map(el => getComputedStyle(el).boxShadow)
+  const deadline = performance.now() + 5000
+  const frame = () => new Promise((resolve, reject) => requestAnimationFrame(() => {
+    if (performance.now() > deadline) reject(Error('Scroll state did not settle'))
+    else resolve()
+  }))
+  const settle = async () => {
+    while (list.hasAttribute('data-scrolling')) await frame()
+    await frame()
+    await Promise.all([row, active].flatMap(el => el.getAnimations().map(a => a.finished.catch(() => {}))))
+  }
+  await settle()
+  const before = shadows()
+  const during = new Promise(resolve => list.addEventListener('scroll', () => {
+    resolve({marked:list.hasAttribute('data-scrolling'), shadows:shadows()})
+  }, {once:true}))
+  list.scrollTop += 36
+  const motion = await Promise.race([during, new Promise((_, reject) =>
+      setTimeout(() => reject(Error('No scroll event')), 5000))])
+  await settle()
+  const after = shadows()
+  return {mounted:row.isConnected && active.isConnected, marked:motion.marked,
+          reduced:before[0] !== motion.shadows[0], activeStable:before[1] === motion.shadows[1],
+          restored:before.every((value, i) => value === after[i])}
+}"""
+
+
 def exercise(page, args, name):
     cards = page.locator('.sn-note-card')
     heights = [round(card.bounding_box()['height']) for card in (cards.first, cards.nth(1), cards.nth(2))]
@@ -144,7 +175,13 @@ def exercise(page, args, name):
         tab.press('Enter')
     target.wait_for()
     assert target.get_attribute('aria-pressed') == 'true'
-    return dict(heights=heights, list=listing, editor=editing)
+    result = dict(heights=heights, list=listing, editor=editing)
+    if args.check_scroll:
+        observed = page.locator('.sn-note-list').evaluate(SCROLL_STYLE)
+        assert all(observed[k] for k in ('mounted', 'marked', 'activeStable', 'restored')), observed
+        assert observed['reduced'] == (page.viewport_size['width'] >= 960), observed
+        result['scrollStyle'] = observed
+    return result
 
 
 # Paired diagnostic only. Frame intervals and renderer main-thread time are not GPU timings.
@@ -220,6 +257,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--count', type=int, default=1000)
+    parser.add_argument('--check-scroll', action='store_true', help='Verify active and idle card shadows')
     args = parser.parse_args()
     args.out, args.dist = args.out.resolve(), args.dist.resolve()
     if any((p/'.git').exists() for p in [args.out, *args.out.parents]) or args.out.is_relative_to(args.dist):
