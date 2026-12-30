@@ -45,6 +45,11 @@ def prepare(root, warmup):
         shutil.copy2(Path('src-tauri') / name, src)
     for name in ('capabilities', 'icons', 'src'):
         shutil.copytree(Path('src-tauri') / name, src / name)
+    # Only the instrumented copy closes itself after writing its result.
+    capability = src / 'capabilities' / 'default.json'
+    scope = json.loads(capability.read_text())
+    scope['permissions'].append('core:window:allow-close')
+    capability.write_text(json.dumps(scope))
     config = json.loads(Path('src-tauri/tauri.conf.json').read_text())
     config['identifier'] = IDENTIFIER
     config['plugins']['sql']['preload'] = []
@@ -73,7 +78,8 @@ def verify_disk(path, expected_notes, expected_ops):
 
 def desktop(root):
     env = dict(PATH=os.environ['PATH'], LANG='C.UTF-8', GDK_BACKEND='x11',
-               LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_A11Y_BUS_ADDRESS='', NO_AT_BRIDGE='1',
+               LIBGL_ALWAYS_SOFTWARE='1', WEBKIT_DISABLE_DMABUF_RENDERER='1',
+               WEBKIT_A11Y_BUS_ADDRESS='', NO_AT_BRIDGE='1',
                GSETTINGS_BACKEND='memory', GIO_USE_VFS='local', MESA_SHADER_CACHE_DISABLE='true')
     for name in ('HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME',
                  'XDG_DATA_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'):
@@ -86,8 +92,9 @@ def desktop(root):
         try:
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
-                if app.poll() is not None:
-                    raise RuntimeError(f'Tauri exited before report ({app.returncode})')
+                status = app.poll()
+                if status is not None and not result.exists():
+                    raise RuntimeError(f'Tauri exited before report ({status})')
                 if result.exists():
                     try:
                         report = json.loads(result.read_text())
@@ -95,6 +102,9 @@ def desktop(root):
                         continue  # A single small file is being written by the WebView.
                     if not report.get('ok'):
                         raise RuntimeError(json.dumps(report, ensure_ascii=False))
+                    if app.wait(timeout=18) != 0:
+                        raise RuntimeError('Unclean IPC probe shutdown')
+                    report['windowClosed'] = True
                     report['source'] = verify_disk(config / 'stage9-source.db', 10, 21)
                     report['restored'] = verify_disk(config / 'stage9-restored.db', 10, 0)
                     print(json.dumps(report, ensure_ascii=False), flush=True)

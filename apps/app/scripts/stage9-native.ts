@@ -1,5 +1,7 @@
 // Standalone Vite entry embedded by stage9-native.py, never loaded by the app.
 import { getIdentifier } from '@tauri-apps/api/app'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { listChangeKey } from '@/local-store/contracts'
 import { createBackup, restoreBackup } from '@/backup/backup-service'
 import {
   appendChatMessage, createChatDocumentFromMessages, parseChatMessages,
@@ -79,7 +81,27 @@ async function run() {
   })
   const initial = await pages(db, [2, 2, 2])
   const updated = appendChatMessage(first, message(250))
-  await repo.updateNote(id, { document: updated })
+  same(await repo.firstVisibleNoteHint(), { id, preloadEditor: false }, 'Chat loaded a standard editor')
+  const list = repo.liveNoteList()
+  const read = store.listNotes.bind(store)
+  try {
+    await new Promise<void>(resolve => {
+      const stop = list.subscribe(() => { stop(); resolve() })
+    })
+    same(list.getSnapshot().map(row => row.id), [id], 'Initial projection')
+    const queries: Array<readonly string[] | null> = []
+    store.listNotes = ids => {
+      queries.push(ids ?? null)
+      return read(ids)
+    }
+    await repo.updateNote(id, { document: updated })
+    same(queries, [[id]], 'Expected a single targeted metadata query')
+    same(list.getSnapshot(), await read(), 'Stale metadata after editing chat')
+    report.singleRow = { queries: queries.length, rows: queries[0]?.length, preloadEditor: false }
+  } finally {
+    list.dispose()
+    store.listNotes = read
+  }
   const next = await pages(db, [1, 2, 3, 3])
   const reused = next.filter(row => row.refs === 3 && initial.some(old => old.id === row.id))
   check(reused.length === 2, 'Unchanged pages were not reused')
@@ -93,6 +115,7 @@ async function run() {
   for (let i = 0; i < 9; i++) {
     await repo.createNote({ title: 'Контроль ' + i, parentFolderId: target })
   }
+  const priorStamp = await store.getSyncState(listChangeKey)
   const priorFolders = await store.listFolders()
   const priorNotes = await store.listFolderNotes(target)
   await db.execute("create trigger stage9_stop before insert on note_ops begin select raise(abort, 'stage9 rollback'); end")
@@ -106,6 +129,7 @@ async function run() {
     await db.execute('drop trigger stage9_stop')
   }
   check(rejected, 'Trigger did not abort the transaction')
+  same(await store.getSyncState(listChangeKey), priorStamp, 'List generation rollback')
   same(await store.listFolders(), priorFolders, 'Folder rollback')
   same(await store.listFolderNotes(target), priorNotes, 'Note rollback')
   check(await store.countPendingOps() === 11, 'History rollback')
@@ -183,6 +207,7 @@ async function main() {
     report.error = String(error)
   }
   await createTauriFsBlobStore().write('stage9-result.json', new TextEncoder().encode(JSON.stringify(report)))
+  await getCurrentWindow().close()
 }
 
 void main()
