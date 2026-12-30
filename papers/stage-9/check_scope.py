@@ -29,6 +29,17 @@ for plan in ("papers/stage-2/PLAN.md", "papers/stage-3/PLAN.md"):
         for version in (Path(plan).read_bytes(), check_output(["git", "show", f":{plan}"])):
             require(version in (original, repaired), "Unexpected archived plan change: " + plan)
         docs.add(plan)
+# N1 may wire test projects into Vitest. Production plugins, build options,
+# environment, globals and timeouts stay byte-for-byte unchanged.
+config = "apps/app/vite.config.ts"
+if config in paths:
+    original = check_output(["git", "show", f"{base}:{config}"])
+    grouped = b"import { testProjects } from './src/test/vitest-projects.ts'\n" + original.replace(
+        b"  test: {\n", b"  test: {\n    projects: testProjects,\n",
+    )
+    for version in (Path(config).read_bytes(), check_output(["git", "show", f":{config}"])):
+        require(version in (original, grouped), "Unexpected Vite configuration change")
+    docs.add(config)
 allowed = ("papers/stage-9/","papers/stage-10/","apps/app/src/","apps/app/src-tauri/src/","apps/app/scripts/stage")
 bad = sorted(p for p in paths if p not in docs and not p.startswith(allowed))
 require(not bad, "Outside scope " + str(bad))

@@ -154,9 +154,9 @@ describe('stage 1.1 PWA precache manifest and initial import graph (N2)', () => 
   })
 
   it(
-    'builds root and VITE_BASE_PATH bundles with zero duplicate/conflicting precache entries and a TipTap/KaTeX-free initial graph',
+    'builds the root bundle with a clean precache and a TipTap/KaTeX-free initial graph',
     () => {
-      const rootBuild = buildIntoTempDir()
+      const rootBuild = buildIntoTempDir('/')
       try {
         assertCleanPrecache(rootBuild.outDir, '/index.html')
 
@@ -188,7 +188,13 @@ describe('stage 1.1 PWA precache manifest and initial import graph (N2)', () => 
       } finally {
         rootBuild.cleanup()
       }
+    },
+    30_000,
+  )
 
+  it(
+    'builds a VITE_BASE_PATH bundle with a clean precache and paths under /umbra/',
+    () => {
       const subpathBuild = buildIntoTempDir('/umbra/')
       try {
         assertCleanPrecache(subpathBuild.outDir, '/umbra/index.html')

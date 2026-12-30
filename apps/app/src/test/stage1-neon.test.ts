@@ -1,6 +1,7 @@
+// @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 describe('stage 1 neon: N2 document image entry point & N3 deferred KaTeX CSS', () => {
   it('routes NoteImageGallery through the TipTap-free @/ui/document/images entry point', () => {
@@ -22,12 +23,17 @@ describe('stage 1 neon: N2 document image entry point & N3 deferred KaTeX CSS', 
     expect(documentBarrelSource).toContain("from './images'")
   })
 
-  it('allows ui -> document/images.ts in ESLint while keeping document internals closed', async () => {
-    const eslint = new ESLint({ cwd: process.cwd() })
+  const eslint = new ESLint({ cwd: process.cwd() })
+  const uiPath = `${process.cwd()}/src/ui/components/notes/__boundary_allowed_check.ts`
+  beforeAll(async () => {
+    // Resolve the actual project plugins once and fail if this probe is ignored.
+    expect(await eslint.calculateConfigForFile(uiPath)).toBeDefined()
+  })
 
+  it('allows ui -> document/images.ts in ESLint while keeping document internals closed', async () => {
     const allowedResult = await eslint.lintText(
       "import { ImageSourceContext, useImageSource } from '@/ui/document/images'\nexport const ok = [ImageSourceContext, useImageSource]\n",
-      { filePath: `${process.cwd()}/src/ui/components/notes/__boundary_allowed_check.ts` },
+      { filePath: uiPath },
     )
     const allowedBoundaryErrors = allowedResult[0]!.messages.filter(
       (message) => message.ruleId === 'boundaries/dependencies',

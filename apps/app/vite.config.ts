@@ -1,3 +1,4 @@
+import { testProjects } from './src/test/vitest-projects.ts'
 import { createRequire } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
@@ -79,6 +80,7 @@ export default defineConfig({
     },
   },
   test: {
+    projects: testProjects,
     environment: 'jsdom',
     globals: true,
   },

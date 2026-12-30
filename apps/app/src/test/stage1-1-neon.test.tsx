@@ -262,7 +262,7 @@ describe('workspace writes under StrictMode', () => {
     setTextareaValue(title(), 'Edited after restore')
     act(() => beta().click())
     await waitUntil(() => title()?.value === 'Beta note' || !!container.querySelector('#sn-unsaved-dialog-heading'))
-    expect((await repository.getNote(a))?.title).toBe('Edited after restore')
+    expect((await act(async () => repository.getNote(a)))?.title).toBe('Edited after restore')
   })
 
   it.each(['title', 'body'] as const)('protects a late %s through failure and retry', async (late) => {
@@ -270,7 +270,7 @@ describe('workspace writes under StrictMode', () => {
       await openWorkspace(late === 'body' ? 'ru' : 'en')
     const { paused, resume } = pauseWrite()
     const update = repository.updateNote.bind(repository)
-    const original = await repository.getNote(a)
+    const original = await act(async () => repository.getNote(a))
     let started = false
     let fail = true
     let failures = 0
@@ -307,7 +307,7 @@ describe('workspace writes under StrictMode', () => {
     act(() => retry().click())
     await waitUntil(() => title()?.value === 'Beta note')
     expect(useAppUiStore.getState().activeNoteId).toBe(b)
-    expect(await repository.getNote(a)).toMatchObject({ title: 'Latest title', preview: 'Latest body' })
+    expect(await act(async () => repository.getNote(a))).toMatchObject({ title: 'Latest title', preview: 'Latest body' })
     await act(async () => { await repository.markOpSynced(original!.lastOpId!, 1, a) })
     expect(title().value).toBe('Beta note')
     expect(dialog()).toBeNull()
@@ -338,7 +338,7 @@ describe('workspace writes under StrictMode', () => {
     expect(dialog()).toBeNull()
     act(() => beta().click())
     await waitUntil(() => title()?.value === 'Beta note')
-    expect((await repository.getNote(other))?.title).toBe('Gamma draft')
+    expect((await act(async () => repository.getNote(other)))?.title).toBe('Gamma draft')
   })
 })
 
@@ -814,12 +814,16 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
       )
     })
 
-    await waitUntil(() => Boolean(container.querySelector('.sn-tiptap-prosemirror')))
-    await waitUntil(
-      () =>
-        (container.querySelector<HTMLTextAreaElement>('#sn-editor-title')?.value ?? '') ===
-        'Alpha note',
-    )
+    // The editor and the list subscribe independently. Wait for both before
+    // editing, so the simulated click cannot race the first list snapshot.
+    const card = (title: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('.sn-note-card')]
+        .find((button) => button.textContent?.includes(title))
+    await waitUntil(() => Boolean(
+      container.querySelector('.sn-tiptap-prosemirror') &&
+      container.querySelector<HTMLTextAreaElement>('#sn-editor-title')?.value === 'Alpha note' &&
+      card('Beta note'),
+    ))
 
     // Force storage writes to fail when user tries to leave Alpha for Beta.
     const failingSave = vi
@@ -829,9 +833,7 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
     const titleInput = container.querySelector<HTMLTextAreaElement>('#sn-editor-title')!
     setTextareaValue(titleInput, 'Alpha unsaved draft')
 
-    const betaButton = [
-      ...container.querySelectorAll<HTMLButtonElement>('.sn-note-card'),
-    ].find((btn) => btn.textContent?.includes('Beta note'))!
+    const betaButton = card('Beta note')!
     expect(betaButton).toBeDefined()
 
     await act(async () => {
@@ -880,7 +882,9 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
     })
 
     await waitUntil(() => useAppUiStore.getState().activeNoteId === noteBId)
-    expect((await repository.getNote(noteAId))?.title).toBe('Alpha unsaved draft')
+    await act(async () => {
+      expect((await repository.getNote(noteAId))?.title).toBe('Alpha unsaved draft')
+    })
 
     // 3) Switch locale to RU, simulate failure on Beta, verify RU dialog copy and Discard flow.
     act(() => {
@@ -897,17 +901,14 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
       .spyOn(store, 'putNoteWithOp')
       .mockRejectedValue(new Error('disk full again'))
 
-    await waitUntil(
-      () =>
-        (container.querySelector<HTMLTextAreaElement>('#sn-editor-title')?.value ?? '') ===
-        'Beta note',
-    )
+    await waitUntil(() => Boolean(
+      container.querySelector<HTMLTextAreaElement>('#sn-editor-title')?.value === 'Beta note' &&
+      card('Alpha unsaved draft'),
+    ))
     const betaTitle = container.querySelector<HTMLTextAreaElement>('#sn-editor-title')!
     setTextareaValue(betaTitle, 'Beta discarded draft')
 
-    const alphaButton = [
-      ...container.querySelectorAll<HTMLButtonElement>('.sn-note-card'),
-    ].find((btn) => btn.textContent?.includes('Alpha unsaved draft'))!
+    const alphaButton = card('Alpha unsaved draft')!
     await act(async () => {
       alphaButton.click()
       await Promise.resolve()
@@ -927,7 +928,9 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
     })
 
     await waitUntil(() => useAppUiStore.getState().activeNoteId === noteAId)
-    expect((await repository.getNote(noteBId))?.title).toBe('Beta note')
+    await act(async () => {
+      expect((await repository.getNote(noteBId))?.title).toBe('Beta note')
+    })
     failBeta.mockRestore()
   })
 
@@ -1002,10 +1005,12 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
     })
 
     await waitUntil(() => useAppUiStore.getState().lockModalNoteId === noteId)
-    expect((await repository.getNote(noteId))?.title).toBe('Unsaved confidential title')
+    expect((await act(async () => repository.getNote(noteId)))?.title).toBe('Unsaved confidential title')
   })
 
   it('exposes flushPendingChanges and discardPendingChanges cleanly via EditorShellApi', async () => {
+    // Only a manual flush may consume the first (failing) write in this scenario.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const apiRef: { current: EditorShellApi | null } = { current: null }
     const container = document.createElement('div')
     document.body.append(container)
@@ -1043,12 +1048,14 @@ describe('stage 1.1 N1: editor autosave shutdown, draft protection and lock safe
       ok = (await apiRef.current?.flushPendingChanges()) ?? true
     })
     expect(ok).toBe(false)
+    expect(onChangeTitle).toHaveBeenCalledTimes(1)
     expect(apiRef.current?.hasPendingChanges()).toBe(true)
 
     await act(async () => {
       ok = (await apiRef.current?.flushPendingChanges()) ?? false
     })
     expect(ok).toBe(true)
+    expect(onChangeTitle).toHaveBeenCalledTimes(2)
     expect(apiRef.current?.hasPendingChanges()).toBe(false)
   })
 })
