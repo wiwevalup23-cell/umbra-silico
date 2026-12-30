@@ -95,6 +95,22 @@ it('keeps the selected id when the optional preload fails and accepts the old in
   expect(old).toHaveBeenCalledTimes(1)
 })
 
+it('defers the decorative player while probing the library and restores it for a genuinely empty library', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const repository = createUnavailableNoteRepository()
+  let finish!: (result: null) => void
+  const selection = new Promise<null>(resolve => { finish = resolve })
+  const host = await mount(
+    <RepositoryProvider repository={repository} startupSelection={selection}><AppWorkspace /></RepositoryProvider>,
+  )
+  expect(host.querySelector('.sn-note-list-shell')).toBeTruthy()
+  expect(host.querySelector('.sn-empty-player')).toBeNull()
+  expect(host.querySelector('img[src*="player-warm-cut"]')).toBeNull()
+  await act(async () => { finish(null) })
+  expect(host.querySelector('.sn-empty-player')).toBeTruthy()
+  expect(host.querySelector('.sn-empty-actions button:enabled')).toBeTruthy()
+})
+
 it('starts the visible mobile library immediately even when the initial document never arrives', async () => {
   const repository = createUnavailableNoteRepository()
   const list = vi.spyOn(repository, 'liveNoteList')
@@ -102,6 +118,8 @@ it('starts the visible mobile library immediately even when the initial document
   useAppUiStore.getState().setActiveNote(id)
   const host = await mount(<RepositoryProvider repository={repository}><AppWorkspace /></RepositoryProvider>, true)
   expect(host.querySelector('.sn-note-list-shell')).toBeTruthy()
+  expect(host.querySelector('.sn-empty-player')).toBeNull()
+  expect(host.querySelector('.sn-editor-panel')?.getAttribute('aria-busy')).toBe('true')
   expect(list).toHaveBeenCalledTimes(1)
 })
 

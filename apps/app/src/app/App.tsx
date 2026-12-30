@@ -142,6 +142,12 @@ export function AppWorkspace() {
   const loadedNote = activeNoteViewModel.note
   const activeNote = isHomeView || libraryMode === 'trash' || (opening && loadedNote?.deletedAt)
     ? null : loadedNote
+  // An unresolved selection is not an empty library. Avoid mounting the
+  // decorative player (including its bitmap and SVG) on the way to a note.
+  // The library and global create command stay available during the read.
+  const awaitingDocument = !activeNote && !isHomeView && libraryMode === 'notes' && (
+    deferList || (selectedNoteId ? activeNoteViewModel.isLoading : notesViewModel.isLoading || !!firstNoteId)
+  )
   const chatViewModel = useChatViewModel(activeNote, activeNoteViewModel.updateDocument)
 
   useEffect(() => {
@@ -629,13 +635,15 @@ export function AppWorkspace() {
 
           <section
             aria-label={t('shell.editor')}
-            aria-busy={restoringNoteId === activeNote?.id}
+            aria-busy={awaitingDocument || restoringNoteId === activeNote?.id}
             inert={restoringNoteId === activeNote?.id}
             className="sn-editor-panel"
             ref={editorPanelRef}
           >
             <Suspense fallback={<div className="sn-editor-loading" aria-hidden="true" />}>
-            {!activeNote ? (
+            {awaitingDocument ? (
+              <div className="sn-editor-loading" aria-hidden="true" />
+            ) : !activeNote ? (
               <EmptyWorkspaceState
                 isCreatingNote={isCreatingNote}
                 onBrowseTemplates={() => openOverlay({ kind: 'templates' })}
