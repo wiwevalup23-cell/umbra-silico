@@ -1,6 +1,6 @@
 # Umbra Silico · передача проекта
 
-29 декабря 2026. Работать в `codex/stage9-10-stability-ui`. [Журнал и результаты](STATUS.md) · [Правила](AGENTS.md) · [Стабилизация](papers/stage-9/PLAN.md) · [UI](papers/stage-10/PLAN.md).
+30 декабря 2026. [Продолжение работы и общий аудит](papers/stage-10/FOLLOW-UP.md). Работать в `codex/stage9-10-stability-ui`. [Журнал и результаты](STATUS.md) · [Правила](AGENTS.md) · [Стабилизация](papers/stage-9/PLAN.md) · [UI](papers/stage-10/PLAN.md).
 
 Ревью Неона охватывает `4ea7f6b..caa596e`. Снимок с протоколом проверки `e40c787` опубликован в `codex/stage4-8-performance`. Дальнейшие коммиты только локальные. Рабочие результаты и ограничения собраны в [разборе аудита](papers/stage-9/RESULT.md) и [отчёте о производительности](papers/stage-10/RESULT.md). Код этапа 9 зафиксирован в `a469b15`, код интерфейса в `3419271`, сценарий выхода Tauri в `fa07ef8`.
 
