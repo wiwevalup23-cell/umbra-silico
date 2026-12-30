@@ -122,10 +122,35 @@ export class DefaultImageRepository implements ImageRepository {
     return result
   }
 
+  // An empty note can still have a deferred remote lock after its last image
+  // was purged. Clear that marker in the same exclusive section as publication.
+  private async publishLock(noteId: NoteId, write: () => Promise<void>) {
+    const marker = 'images:await-lock:' + noteId
+    const waiting = await this.notesStore.getSyncState?.(marker) === '1'
+    if (waiting) await this.notesStore.setSyncState?.(marker, '0')
+    try {
+      await write()
+    } catch (error) {
+      if (waiting) await this.notesStore.setSyncState?.(marker, '1')
+      throw error
+    }
+  }
+
+  // The modal has normally staged every tier already. Check again under the
+  // import/backup lock, including any images added since preparation. Direct
+  // callers also pass through here. Keep active bytes intact until publication.
+  withPreparedLocalImages(noteId: NoteId, masterKey: CryptoKey, write: () => Promise<void>) {
+    return this.withImageSnapshot(async () => {
+      await this.preparePlaintextImages(noteId, masterKey)
+      await this.assertPreparedImagesComplete(await this.store.listAllImagesForNote(noteId))
+      await this.publishLock(noteId, write)
+    })
+  }
+
   async withProtectedImages(noteId: NoteId, write: () => Promise<void>): Promise<void> {
     await this.withImageSnapshot(async () => {
       const all = await this.store.listAllImagesForNote(noteId)
-      if (!all.length) return write()
+      if (!all.length) return this.publishLock(noteId, write)
 
       // A peer can supply a locked note, never the local vault key. Stop the
       // pull before advancing its cursor. A persistent flag also guards export
@@ -153,12 +178,7 @@ export class DefaultImageRepository implements ImageRepository {
       if ((await this.store.listAllImagesForNote(noteId)).some(meta => !meta.isEncrypted)) {
         throw new Error('Image lock incomplete. Please retry.')
       }
-      if (await this.notesStore.getSyncState?.(marker) === '1') {
-        await this.notesStore.setSyncState?.(marker, '0')
-      }
-      // This must be the last fallible step. A caller must always know
-      // whether to revoke the editor session and refresh the note.
-      await write()
+      await this.publishLock(noteId, write)
     })
     await this.invalidateNote(noteId).catch(() => undefined)
   }
@@ -422,7 +442,12 @@ export class DefaultImageRepository implements ImageRepository {
   }
 
   rollbackPreparedNoteImagesLock(noteId: NoteId): Promise<void> {
-    return this.withImageSnapshot(() => this.rollbackExclusive(noteId))
+    return this.withImageSnapshot(async () => {
+      // A notification may fail after the note transaction committed. The
+      // staged bytes now belong to crash recovery, never discard them.
+      if ((await this.notesStore.getNote(noteId))?.isLocked) return
+      await this.rollbackExclusive(noteId)
+    })
   }
 
   private async rollbackExclusive(noteId: NoteId): Promise<void> {

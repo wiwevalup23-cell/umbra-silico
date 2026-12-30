@@ -18,6 +18,9 @@ async function setup(engine: typeof engines[number], unlocked = true) {
   const imageRepository = new DefaultImageRepository({ ...deps, localImagesStore: images,
     localNotesStore: store, imageProcessor: { process: vi.fn() } })
   const repo = new DefaultNoteRepository({ ...deps, localStore: store, imageRepository })
+  // Match createRepositories: initialize the legacy staging journal before
+  // the first user operation (an existing encrypted row is a recovery candidate).
+  await imageRepository.recoverPendingImageOperations()
   if (unlocked) await repo.lockNote(await repo.createNote({ title: 'local key' }), credentials)
   const id = imageIdSchema.parse('img1')
   const noteId = await repo.createNote({ title: 'test', document: {
@@ -34,23 +37,115 @@ async function setup(engine: typeof engines[number], unlocked = true) {
   }
   const [create] = await store.listNoteOps(noteId)
   await repo.markOpSynced(create.opId, 1, noteId)
-  const other = await openLibrary('Dexie')
-  const peer = new DefaultNoteRepository({ ...identity, deviceId: 'peer', localStore: other.store })
-  const lock = await (async () => {
+  async function makeRemoteLock() {
+    const other = await openLibrary('Dexie')
+    const peer = new DefaultNoteRepository({ ...identity, deviceId: 'peer', localStore: other.store })
     try {
       await peer.applyRemoteChange({ noteId, serverRevision: 1,
         changedByDeviceId: create.deviceId, payload: create.payload })
       await peer.lockNote(noteId, { masterPassword: 'remote test passphrase' })
       return (await peer.getPendingOps(1))[0]
     } finally { await other.close() }
-  })()
-  const pull = () => applyRemoteChange({ noteRepository: repo, clock: () => now,
-    change: { noteId, serverRevision: 2, payload: lock.payload, changedByDeviceId: lock.deviceId } })
+  }
+  // Local write failures and crash recovery do not need a second vault.
+  let remote: ReturnType<typeof makeRemoteLock> | undefined
+  const pull = async () => {
+    const lock = await (remote ??= makeRemoteLock())
+    return applyRemoteChange({ noteRepository: repo, clock: () => now,
+      change: { noteId, serverRevision: 2, payload: lock.payload, changedByDeviceId: lock.deviceId } })
+  }
   const backup = () => createBackup({ noteRepository: repo, imageRepository })
-  return { store, images, imageRepository, repo, id, noteId, pull, backup, close, keyring }
+  return { store, images, imageRepository, repo, id, noteId, pull, backup, close, keyring, create }
 }
 
 for (const engine of engines) {
+  it(engine + ' N2a clears a deferred lock after purge and permits new images on a reopened note', async () => {
+    const f = await setup(engine, false)
+    const marker = 'images:await-lock:' + f.noteId
+    try {
+      const original = (await f.images.getImageMeta(f.id))!
+      await expect(f.pull()).rejects.toThrow(/unlock/i)
+      expect(await f.store.getSyncState(marker)).toBe('1')
+      await f.imageRepository.purgeNoteImages(f.noteId)
+      expect(await f.pull()).toBe('applied')
+      expect(await f.store.getSyncState(marker)).toBe('0')
+      // An unlocked session still has a locked owner on disk. A newer open
+      // revision from the owner makes a new plaintext import legitimate.
+      await f.repo.applyRemoteChange({ noteId: f.noteId, serverRevision: 3,
+        changedByDeviceId: f.create.deviceId, payload: f.create.payload })
+      expect((await f.store.getNote(f.noteId))?.isLocked).toBe(false)
+      const next = imageIdSchema.parse('img2')
+      const bytes = new TextEncoder().encode('new')
+      await f.imageRepository.restoreBackupImages([{
+        meta: { ...original, id: next }, tiers: { original: bytes, thumb: bytes },
+      }])
+      expect(await (await f.imageRepository.getImageBlob(next, 'original'))!.text()).toBe('new')
+      expect((await f.backup()).images.map(image => image.meta.id)).toEqual([next])
+    } finally { await f.close() }
+  })
+
+  it(engine + ' N2b leaves the original readable after failed publication, rollback and restart', async () => {
+    const f = await setup(engine, false)
+    try {
+      const promote = vi.spyOn(f.images, 'promoteStagedImageBlob')
+      const write = vi.spyOn(f.store, 'putNoteWithOpReplacingNoteOps')
+        .mockRejectedValueOnce(new Error('cannot publish lock'))
+      await f.imageRepository.prepareNoteImagesLock(f.noteId, credentials)
+      await expect(f.repo.lockNote(f.noteId, credentials, { callerPreparedImages: true })).rejects.toThrow('cannot publish lock')
+      await f.imageRepository.rollbackPreparedNoteImagesLock(f.noteId)
+      f.keyring.clear()
+      await f.imageRepository.recoverPendingImageOperations()
+      expect(write).toHaveBeenCalledTimes(1)
+      expect((await f.store.getNote(f.noteId))?.isLocked).toBe(false)
+      expect(await f.images.getImageMeta(f.id)).toMatchObject({ isEncrypted: false, encryption: null })
+      expect(promote).not.toHaveBeenCalled()
+      for (const tier of ['original', 'thumb'] as const) {
+        expect(await f.images.getImageBlob(f.id, `${tier}.staged`)).toBeNull()
+        expect(await (await f.imageRepository.getImageBlob(f.id, tier))!.text()).toBe('secret-' + tier)
+      }
+      expect((await f.backup()).images[0].meta.isEncrypted).toBe(false)
+    } finally { await f.close() }
+  })
+
+  it(engine + ' N2b publishes the lock before promoting each tier exactly once', async () => {
+    const f = await setup(engine, false)
+    try {
+      const write = vi.spyOn(f.store, 'putNoteWithOpReplacingNoteOps')
+      const promote = vi.spyOn(f.images, 'promoteStagedImageBlob')
+      await f.imageRepository.prepareNoteImagesLock(f.noteId, credentials)
+      await f.repo.lockNote(f.noteId, credentials, { callerPreparedImages: true })
+      await f.imageRepository.commitPreparedNoteImagesLock(f.noteId)
+      expect(write.mock.invocationCallOrder[0]).toBeLessThan(promote.mock.invocationCallOrder[0])
+      expect(promote).toHaveBeenCalledTimes(2)
+      expect((await f.backup()).images[0].meta.isEncrypted).toBe(true)
+    } finally { await f.close() }
+  })
+  it(engine + ' N2b recovers staged tiers after publication even if a late rollback is requested', async () => {
+    const f = await setup(engine, false)
+    try {
+      await f.imageRepository.prepareNoteImagesLock(f.noteId, credentials)
+      await f.repo.lockNote(f.noteId, credentials, { callerPreparedImages: true })
+      expect((await f.store.getNote(f.noteId))?.isLocked).toBe(true)
+      expect((await f.images.getImageMeta(f.id))?.isEncrypted).toBe(false)
+      await f.imageRepository.rollbackPreparedNoteImagesLock(f.noteId)
+      await expect(f.backup()).rejects.toThrow(/lock/i)
+      f.keyring.clear()
+      await f.imageRepository.recoverPendingImageOperations()
+      expect((await f.backup()).images[0].meta.isEncrypted).toBe(true)
+      await f.repo.unlockNoteForSession(f.noteId, credentials)
+      expect(await (await f.imageRepository.getImageBlob(f.id, 'thumb'))!.text()).toBe('secret-thumb')
+    } finally { await f.close() }
+  })
+
+  it(engine + ' N2b also stages and promotes a direct repository lock without the modal', async () => {
+    const f = await setup(engine, false)
+    try {
+      const promote = vi.spyOn(f.images, 'promoteStagedImageBlob')
+      await f.repo.lockNote(f.noteId, credentials)
+      expect(promote).toHaveBeenCalledTimes(2)
+      expect((await f.backup()).images[0].meta.isEncrypted).toBe(true)
+    } finally { await f.close() }
+  })
   it.each([false, true])(engine + ' protects both image tiers across remote lock, conflict=%s', async dirty => {
     const f = await setup(engine)
     try {

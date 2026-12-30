@@ -152,7 +152,8 @@ describe('image lock lifecycle wiring', () => {
 
     expect(repository.lockNote).toHaveBeenCalledWith(noteId, {
       masterPassword: 'correct horse battery',
-    })
+    }, { callerPreparedImages: true })
+    expect(imageRepository.commitPreparedNoteImagesLock).toHaveBeenCalledTimes(1)
     expect(imageRepository.prepareNoteImagesLock).toHaveBeenCalledWith(noteId, {
       masterPassword: 'correct horse battery',
     })

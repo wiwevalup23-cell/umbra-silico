@@ -147,7 +147,9 @@ export function useLockModalViewModel(): LockModalViewModel {
           let lockResult: { recoveryKey: string | null }
 
           try {
-            lockResult = await repository.lockNote(noteId, lockCredentials)
+            lockResult = imageRepository
+              ? await repository.lockNote(noteId, lockCredentials, { callerPreparedImages: true })
+              : await repository.lockNote(noteId, lockCredentials)
           } catch (error) {
             await imageRepository?.rollbackPreparedNoteImagesLock(noteId)
             throw error

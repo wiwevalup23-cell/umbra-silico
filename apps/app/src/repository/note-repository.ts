@@ -85,6 +85,9 @@ export type RepositoryAutomationEventSink = {
 }
 
 type ImageLockCoordinator = {
+  withPreparedLocalImages(noteId: NoteId, masterKey: CryptoKey, write: () => Promise<void>): Promise<void>
+  commitPreparedNoteImagesLock(noteId: NoteId): Promise<void>
+  rollbackPreparedNoteImagesLock(noteId: NoteId): Promise<void>
   withProtectedImages(noteId: NoteId, write: () => Promise<void>): Promise<void>
 }
 
@@ -737,19 +740,31 @@ export class DefaultNoteRepository implements NoteRepository {
   async lockNote(
     noteId: NoteId,
     credentials: Parameters<NoteRepository['lockNote']>[1],
+    options?: Parameters<NoteRepository['lockNote']>[2],
   ): Promise<LockNoteResult> {
     const parsedCredentials = lockCredentialsSchema.parse(credentials)
-    const result = await this.noteWrites.run(noteId, () =>
-      this.commitLock(noteId, parsedCredentials),
-    )
-    await this.emitAutomationEvent({ type: 'note.locked', noteId })
-    await this.invalidateNote(noteId)
-    return result
+    const images = options?.callerPreparedImages ? undefined : this.imageRepository
+    let published = false
+    try {
+      return await this.noteWrites.run(noteId, async () => {
+        const result = await this.commitLock(noteId, parsedCredentials, images)
+        published = true
+        await images?.commitPreparedNoteImagesLock(noteId)
+        return result
+      })
+    } finally {
+      // A failed promotion must still revoke the old editor and notify the UI.
+      if (published) {
+        await this.emitAutomationEvent({ type: 'note.locked', noteId })
+        await this.invalidateNote(noteId)
+      }
+    }
   }
 
   private async commitLock(
     noteId: NoteId,
     parsedCredentials: Parameters<NoteRepository['lockNote']>[1],
+    rollbackOwner?: ImageLockCoordinator,
   ): Promise<LockNoteResult> {
     const existing = await this.requireNote(noteId)
     const plaintextNote = assertPlaintextNote(
@@ -784,8 +799,17 @@ export class DefaultNoteRepository implements NoteRepository {
       await this.localStore.setCryptoProfile(resolvedMasterKey.profile)
     }
 
-    await this.withProtectedImages(noteId, () =>
-      this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op))
+    const write = () => this.localStore.putNoteWithOpReplacingNoteOps(encryptedNote, op)
+    try {
+      if (this.imageRepository) {
+        await this.imageRepository.withPreparedLocalImages(noteId, resolvedMasterKey.masterKey, write)
+      } else {
+        await write()
+      }
+    } catch (error) {
+      await rollbackOwner?.rollbackPreparedNoteImagesLock(noteId)
+      throw error
+    }
     this.endEditing(noteId)
 
     return { recoveryKey: resolvedMasterKey.recoveryKey }

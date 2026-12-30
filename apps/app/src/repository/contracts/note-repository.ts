@@ -87,7 +87,9 @@ export interface NoteRepository {
   purgeNote(noteId: NoteId): Promise<void>
   restoreNote(noteId: NoteId): Promise<void>
 
-  lockNote(noteId: NoteId, credentials: LockCredentials): Promise<LockNoteResult>
+  /** A caller that prepared images owns their commit/rollback. Direct calls
+   * complete the full transition before returning. */
+  lockNote(noteId: NoteId, credentials: LockCredentials, options?: { callerPreparedImages: true }): Promise<LockNoteResult>
   unlockNoteForSession(
     noteId: NoteId,
     credentials: UnlockCredentials,
