@@ -1,6 +1,6 @@
 import {
-  useCallback, useLayoutEffect, useMemo, useRef, useState,
-  type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject,
+  memo, useCallback, useLayoutEffect, useMemo, useRef, useState,
+  type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
 
@@ -10,10 +10,14 @@ type Props = {
   activeNoteId: NoteId | null
   viewKey: string
   isSearchPending?: boolean
-  renderRow: (note: NoteListItem, index: number) => ReactNode
+  renderRow: (note: NoteListItem, index: number, active: boolean) => ReactNode
 }
 
+// Keep a smaller reserve inside the rendered window so a one-row scroll
+// doesn't have to move the window or update either spacer.
 const OVERSCAN = 8
+const RESERVE = 4
+const SCROLL_IDLE_MS = 200
 const THRESHOLD = 100
 
 // Fenwick tree of row heights, excluding grid gaps. Build once per result set.
@@ -76,12 +80,31 @@ function buttons(row: Element) {
   return Array.from(row.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])'))
 }
 
+type ItemProps = {
+  note: NoteListItem
+  index: number
+  count: number
+  active: boolean
+  observe: (row: HTMLLIElement | null) => (() => void) | undefined
+  navigate: (event: KeyboardEvent<HTMLLIElement>) => void
+  renderRow: Props['renderRow']
+}
+
+const Item = memo(function Item({ note, index, count, active, observe, navigate, renderRow }: ItemProps) {
+  return (
+    <li ref={observe} data-row-index={index} data-row-id={note.id}
+      aria-posinset={index + 1} aria-setsize={count} onKeyDown={navigate}>
+      {renderRow(note, index, active)}
+    </li>
+  )
+})
+
 export function VirtualNoteRows({
   listRef, notes, activeNoteId, viewKey, isSearchPending, renderRow,
 }: Props) {
   const layout = useMemo(() => new RowOffsets(notes), [notes])
   const virtual = notes.length > THRESHOLD
-  const [range, setRange] = useState({ begin: 0, end: 24 })
+  const [range, setRange] = useState({ begin: 0, end: OVERSCAN + 6 })
   const [held, setHeld] = useState<NoteId[]>([])
   const [jump, setJump] = useState<Jump | null>(null)
   const observer = useRef<ResizeObserver | null>(null)
@@ -90,9 +113,18 @@ export function VirtualNoteRows({
   const previous = useRef<{ layout: RowOffsets; key: string; selected: NoteId | null } | null>(null)
   const correction = useRef<{ layout: RowOffsets; from: number; top: number; atEnd: boolean } | null>(null)
 
-  const sync = useCallback((list: HTMLUListElement, top = list.scrollTop, force = false) => {
-    if (!list.clientHeight || !notes.length) return
+  const viewport = useRef(0)
+  const view = useRef({ activeNoteId, isSearchPending, viewKey })
+  useLayoutEffect(() => {
+    // Keep subscriptions alive across selection and pending-search updates.
+    view.current = { activeNoteId, isSearchPending, viewKey }
+  }, [activeNoteId, isSearchPending, viewKey])
+
+  const sync = useCallback((top: number, force = false) => {
+    const height = viewport.current
+    if (!height || !notes.length) return
     const first = layout.at(top)
+    const { activeNoteId, isSearchPending, viewKey } = view.current
     if (!isSearchPending) {
       const cache = anchors.current
       cache.delete(viewKey)
@@ -100,10 +132,15 @@ export function VirtualNoteRows({
       if (cache.size > 16) cache.delete(cache.keys().next().value!)
     }
     if (!virtual && !force) return
-    const begin = Math.max(0, first - OVERSCAN)
-    const end = Math.min(notes.length, layout.at(top + list.clientHeight) + OVERSCAN + 1)
-    setRange(old => !force && old.begin === begin && old.end === end ? old : { begin, end })
-  }, [activeNoteId, isSearchPending, layout, notes, viewKey, virtual])
+    const end = layout.at(top + height) + 1
+    setRange(old => {
+      if (old.begin <= Math.max(0, first - RESERVE) && old.end >= Math.min(notes.length, end + RESERVE)
+        && old.end - old.begin <= end - first + 3 * OVERSCAN) {
+        return force ? { ...old } : old
+      }
+      return { begin: Math.max(0, first - OVERSCAN), end: Math.min(notes.length, end + OVERSCAN) }
+    })
+  }, [layout, notes, virtual])
 
   const observe = useCallback((row: HTMLLIElement | null) => {
     if (!row) return
@@ -116,7 +153,19 @@ export function VirtualNoteRows({
   useLayoutEffect(() => {
     const list = listRef.current ?? parent.current
     if (!list) return
-    const scroll = () => sync(list)
+    let idle: number | undefined
+    const finishScroll = () => {
+      list.removeAttribute('data-scrolling')
+      idle = undefined
+    }
+    const scroll = () => {
+      sync(list.scrollTop)
+      if (!virtual || !viewport.current) return
+      // Programmatic scrolling may emit scrollend after every single frame.
+      if (idle === undefined) list.setAttribute('data-scrolling', '')
+      else window.clearTimeout(idle)
+      idle = window.setTimeout(finishScroll, SCROLL_IDLE_MS)
+    }
     // Keep interactive rows alive even if the pointer or keyboard leaves the viewport.
     const hold = () => {
       const ids = new Set<NoteId>()
@@ -135,7 +184,8 @@ export function VirtualNoteRows({
     list.addEventListener('scroll', scroll, { passive: true })
     if (typeof ResizeObserver !== 'undefined') {
       const resize = new ResizeObserver(entries => {
-        if (!list.clientHeight) {
+        viewport.current = list.clientHeight
+        if (!viewport.current) {
           // A hidden mobile tab has zero-sized rows. Restore its anchor on return.
           previous.current = null
           return
@@ -145,14 +195,16 @@ export function VirtualNoteRows({
         const top = pending?.layout === layout && pending.from === from ? pending.top : from
         const first = layout.at(top)
         const before = layout.top(first)
-        const atEnd = top > 0 && top + list.clientHeight >= layout.top(notes.length) - layout.gap - 1
+        const atEnd = top > 0 && top + viewport.current >= layout.top(notes.length) - layout.gap - 1
         let changed = false
+        let spacingChanged = false
         for (const { target, borderBoxSize } of entries) {
           if (target === list) {
             const style = getComputedStyle(list)
             const gap = parseFloat(style.rowGap) || 0
             const padding = parseFloat(style.paddingTop) || 0
-            changed ||= gap !== layout.gap || padding !== layout.padding
+            spacingChanged = gap !== layout.gap || padding !== layout.padding
+            changed ||= spacingChanged
             layout.gap = gap
             layout.padding = padding
           } else if (target.parentElement === list) {
@@ -162,9 +214,12 @@ export function VirtualNoteRows({
           }
         }
         const next = top === 0 ? 0 : Math.max(0, top + layout.top(first) - before)
-        if (changed) correction.current = { layout, from, top: next, atEnd }
+        // The grid already laid out the mounted rows at their measured size.
+        // A measurement inside the window cannot change either omitted sum.
+        const adjust = changed && (atEnd || next !== from)
+        if (changed) correction.current = adjust ? { layout, from, top: next, atEnd } : null
         // Don't replace a saved mobile position before the newly visible list restores it.
-        if (previous.current) sync(list, next, changed)
+        if (previous.current) sync(next, adjust || spacingChanged)
         else setRange(old => ({ ...old }))
       })
       observer.current = resize
@@ -172,6 +227,10 @@ export function VirtualNoteRows({
       list.querySelectorAll('li[data-row-index]').forEach(row => resize.observe(row))
     }
     return () => {
+      if (idle !== undefined) {
+        window.clearTimeout(idle)
+        finishScroll()
+      }
       observer.current?.disconnect()
       observer.current = null
       mutations.disconnect()
@@ -182,17 +241,24 @@ export function VirtualNoteRows({
   }, [layout, listRef, notes.length, sync, virtual])
 
   useLayoutEffect(() => {
+    const last = previous.current
+    const reset = !last || last.key !== viewKey || last.layout !== layout
+    // A passive window refill needs no synchronous layout read after mounting.
+    if (!reset && !jump && !correction.current && last.selected === activeNoteId) return
     const list = listRef.current ?? parent.current
-    if (!list?.clientHeight) return
+    if (!list) return
+    viewport.current = list.clientHeight
+    if (!viewport.current) {
+      previous.current = null
+      return
+    }
     // A wheel/drag event may already have superseded an asynchronous measurement.
     if (correction.current?.layout === layout && list.scrollTop === correction.current.from) {
       if (correction.current.atEnd) list.scrollTop = list.scrollHeight
       else if (correction.current.top !== list.scrollTop) list.scrollTop = correction.current.top
     }
     correction.current = null
-    const last = previous.current
     const saved = anchors.current.get(viewKey)
-    const reset = !last || last.key !== viewKey || last.layout !== layout
     const target = jump?.id ?? activeNoteId
     const index = target ? layout.indices.get(target) : undefined
     if (!isSearchPending && reset) {
@@ -203,8 +269,8 @@ export function VirtualNoteRows({
     if (index !== undefined && (jump || (!isSearchPending && selectedBefore !== activeNoteId))) {
       const top = layout.top(index)
       const bottom = layout.top(index + 1) - layout.gap
-      if (jump || bottom <= list.scrollTop || top >= list.scrollTop + list.clientHeight) {
-        if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) {
+      if (jump || bottom <= list.scrollTop || top >= list.scrollTop + viewport.current) {
+        if (top < list.scrollTop || bottom > list.scrollTop + viewport.current) {
           list.scrollTop = Math.max(0, top - layout.padding)
         }
       }
@@ -215,16 +281,16 @@ export function VirtualNoteRows({
     }
     if (jump) setJump(null)
     if (!isSearchPending) previous.current = { layout, key: viewKey, selected: activeNoteId }
-    sync(list)
+    sync(list.scrollTop)
   }, [activeNoteId, isSearchPending, jump, layout, listRef, range, sync, viewKey])
 
-  function navigate(event: KeyboardEvent<HTMLLIElement>, index: number) {
+  const navigate = useCallback((event: KeyboardEvent<HTMLLIElement>) => {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return
     let next: number
     if (event.key === 'Tab') {
       // Let the browser handle controls within a row, adjacent mounted rows and list exits.
       if (buttons(event.currentTarget).at(event.shiftKey ? 0 : -1) !== event.target) return
-      next = index + (event.shiftKey ? -1 : 1)
+      next = Number(event.currentTarget.dataset.rowIndex) + (event.shiftKey ? -1 : 1)
       const sibling = event.shiftKey ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling
       if (!sibling?.hasAttribute('data-virtual-gap')) return
     } else if (event.key === 'Home' || event.key === 'End') {
@@ -234,7 +300,7 @@ export function VirtualNoteRows({
     if (!notes[next]) return
     event.preventDefault()
     setJump({ id: notes[next].id, reverse: event.key === 'Tab' && event.shiftKey })
-  }
+  }, [notes])
 
   const positions = new Set<number>()
   const begin = virtual ? range.begin : 0
@@ -260,11 +326,8 @@ export function VirtualNoteRows({
     }
     const note = notes[index]
     children.push(
-      <li key={'row-' + note.id} ref={observe} data-row-index={index} data-row-id={note.id}
-        aria-posinset={index + 1} aria-setsize={notes.length} onKeyDown={event => navigate(event, index)}
-        style={{ '--sn-note-index': index } as CSSProperties}>
-        {renderRow(note, index)}
-      </li>,
+      <Item key={'row-' + note.id} note={note} index={index} count={notes.length}
+        active={note.id === activeNoteId} observe={observe} navigate={navigate} renderRow={renderRow} />,
     )
     cursor = index + 1
   }

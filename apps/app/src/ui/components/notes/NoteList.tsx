@@ -129,9 +129,9 @@ export function NoteList({
   })
   const day = new Date().toDateString()
   const listRef = useRef<HTMLUListElement>(null)
-  const renderRow = useCallback((note: NoteListItem) => (
-    <CardRow actions={actions} active={note.id === activeNoteId} day={day} note={note} />
-  ), [actions, activeNoteId, day])
+  const renderRow = useCallback((note: NoteListItem, _index: number, active: boolean) => (
+    <CardRow actions={actions} active={active} day={day} note={note} />
+  ), [actions, day])
   const hasSearch = Boolean(searchQuery.trim())
   const activeNoteHidden = hasSearch && !isSearchPending && activeNoteId !== null
     && activeNoteTitle !== undefined && !notes.some((note) => note.id === activeNoteId)

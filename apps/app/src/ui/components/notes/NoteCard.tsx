@@ -47,7 +47,7 @@ function isSameCalendarDay(a: Date, b: Date): boolean {
 function formatUpdatedAt(
   updatedAt: string,
   formatDateTime: Translator['formatDateTime'],
-  yesterdayLabel: string,
+  t: Translator['t'],
   now = new Date(),
 ): string {
   const date = new Date(updatedAt)
@@ -64,7 +64,7 @@ function formatUpdatedAt(
   yesterday.setDate(yesterday.getDate() - 1)
 
   if (isSameCalendarDay(date, yesterday)) {
-    return yesterdayLabel
+    return t('note.updatedYesterday')
   }
 
   if (date.getFullYear() === now.getFullYear()) {
@@ -73,8 +73,6 @@ function formatUpdatedAt(
 
   return formatDateTime(updatedAt, { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
-
-
 
 export function NoteCard({
   active = false,
@@ -101,12 +99,14 @@ export function NoteCard({
   const shouldShowSyncStatus = syncStatus.length > 0
   const preview = note.isLocked ? t('note.encryptedPreview') : note.preview.trim()
   const shouldShowPreview = preview.length > 0
-  const pageStatus = getPropertyStatusPresentation(note.propertyStatus)
+  const pageStatus = !note.isLocked && note.propertyStatus && note.propertyStatus !== 'none'
+    ? getPropertyStatusPresentation(note.propertyStatus)
+    : null
   // A user-created status keeps the wording they typed.
-  const pageStatusLabel = pageStatus.labelKey
+  const pageStatusLabel = pageStatus?.labelKey
     ? t(pageStatus.labelKey)
-    : pageStatus.label ?? ''
-  const shouldShowPageStatus = !note.isLocked && pageStatus.value !== 'none'
+    : pageStatus?.label ?? ''
+  const shouldShowPageStatus = pageStatus && pageStatus.value !== 'none'
   const visibleTags = note.isLocked ? [] : note.tags?.slice(0, 2) ?? []
   const visibleMarkers = note.isLocked ? [] : note.propertyMarkers?.slice(0, 4) ?? []
   const hiddenMarkerCount = Math.max(0, (note.propertyMarkers?.length ?? 0) - visibleMarkers.length)
@@ -141,6 +141,7 @@ export function NoteCard({
     <div
       className="sn-note-card-wrap"
       data-dragging={isDragging}
+      data-menu-open={isActionsOpen || undefined}
       draggable={draggable}
       onDragEnd={() => setDragging(false)}
       onDragStart={(event) => {
@@ -168,9 +169,9 @@ export function NoteCard({
           ) : null}
           <strong data-empty-title={isUntitled}>{displayTitle}</strong>
           <time className="sn-note-card__date" dateTime={note.updatedAt}>
-            {formatUpdatedAt(note.updatedAt, formatDateTime, t('note.updatedYesterday'))}
+            {formatUpdatedAt(note.updatedAt, formatDateTime, t)}
           </time>
-          <span className="sn-note-card__signals" aria-label={t('note.state')}>
+          <span className="sn-note-card__signals" aria-label={shouldShowSyncStatus || note.isLocked ? t('note.state') : undefined}>
             {shouldShowSyncStatus ? (
               <span
                 className="sn-status-dot"

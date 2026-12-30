@@ -13,20 +13,22 @@ const notes: NoteListItem[] = Array.from({ length: 10_000 }, (_, i) => ({
 const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length) cleanups.pop()?.()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 function setup() {
   let viewport = 300
-  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => viewport)
+  const viewportReads = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => viewport)
+  const disconnect = vi.fn()
   const observed = new Set<Element>()
   let notify: (entries: ResizeObserverEntry[]) => void
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: typeof notify) { notify = callback }
     observe(node: Element) { observed.add(node) }
     unobserve(node: Element) { observed.delete(node) }
-    disconnect() { observed.clear() }
+    disconnect() { disconnect(); observed.clear() }
   })
   function resize(node: Element, height: number, userScroll?: number) {
     expect(observed.has(node)).toBe(true)
@@ -47,9 +49,9 @@ function setup() {
   const root = createRoot(host)
   cleanups.push(() => { act(() => root.unmount()); host.remove() })
   const listRef = createRef<HTMLUListElement>()
-  const renderRow = vi.fn((note: NoteListItem) => (
+  const renderRow = vi.fn((note: NoteListItem, _index: number, active: boolean) => (
     <div data-dragging="false">
-      <button className="sn-note-card">{note.title}</button>
+      <button className="sn-note-card" aria-pressed={active}>{note.title}</button>
       <button aria-expanded="false">Actions</button>
     </div>
   ))
@@ -80,7 +82,7 @@ function setup() {
     viewport = height
     resize(list, height)
   }
-  return { render, renderRow, list, scroll, resize, row, button, key, show, observed }
+  return { render, renderRow, list, scroll, resize, row, button, key, show, observed, disconnect, viewportReads }
 }
 
 it('bounds the 10k DOM and preserves the first visible pixel when rows above it grow', () => {
@@ -184,4 +186,62 @@ it('reveals an external selection after leaving search or returning from a hidde
   show(480)
   expect(list.scrollTop).toBe(46 * 2500)
   expect(row(2499)).toBeTruthy()
+})
+
+it('leaves the buffered window alone on small scrolls and only mounts incoming rows on refill', () => {
+  const { list, scroll, row, renderRow, viewportReads } = setup()
+  scroll(46 * 5000)
+  const initial = row(5001)
+  const mounted = new Set(Array.from(list.querySelectorAll('[data-row-id]'), node => node.getAttribute('data-row-id')))
+  renderRow.mockClear()
+  viewportReads.mockClear()
+  for (let step = 1; step <= 3; step++) scroll(46 * (5000 + step))
+  expect(renderRow).not.toHaveBeenCalled()
+  expect(viewportReads).not.toHaveBeenCalled()
+  scroll(46 * 5006)
+  expect(renderRow.mock.calls.length).toBeGreaterThan(0)
+  expect(renderRow.mock.calls.every(([note]) => !mounted.has(note.id))).toBe(true)
+  expect(row(5001)).toBe(initial)
+  expect(row(5012)).toBeTruthy()
+})
+
+it('keeps row observations and unrelated row contents stable across selection and resize', () => {
+  const { render, renderRow, resize, row, button, disconnect } = setup()
+  renderRow.mockClear()
+  render(notes, notes[2])
+  expect(button(2).getAttribute('aria-pressed')).toBe('true')
+  expect(renderRow.mock.calls.map(([note]) => note.id)).toEqual([notes[0].id, notes[2].id])
+  expect(disconnect).not.toHaveBeenCalled()
+  renderRow.mockClear()
+  resize(row(3), 65)
+  expect(renderRow).not.toHaveBeenCalled()
+})
+
+it('recalculates spacers and the anchor when the responsive grid gap changes', () => {
+  const { list, scroll, show } = setup()
+  scroll(46 * 500 + 7)
+  list.style.rowGap = '10px'
+  show(300)
+  expect(list.scrollTop).toBe(50 * 500 + 7)
+  const spacers = Array.from(list.querySelectorAll<HTMLElement>('[data-virtual-gap]'))
+  const mounted = list.querySelectorAll('[data-row-index]').length
+  const total = spacers.reduce((sum, node) => sum + parseFloat(node.style.height), 0)
+  expect(total + mounted * 40 + (list.childElementCount - 1) * 10).toBe(10_000 * 50 - 10)
+})
+
+it('restores normal card shadows after a scroll burst and cancels the timeout on leaving the long list', () => {
+  vi.useFakeTimers()
+  const { list, scroll, render } = setup()
+  expect(list.hasAttribute('data-scrolling')).toBe(false)
+  scroll(90)
+  vi.advanceTimersByTime(150)
+  scroll(180)
+  vi.advanceTimersByTime(100)
+  expect(list.hasAttribute('data-scrolling')).toBe(true)
+  vi.advanceTimersByTime(110)
+  expect(list.hasAttribute('data-scrolling')).toBe(false)
+  scroll(270)
+  render(notes.slice(0, 10))
+  expect(list.hasAttribute('data-scrolling')).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
 })

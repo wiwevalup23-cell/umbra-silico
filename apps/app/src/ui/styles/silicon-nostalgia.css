@@ -1225,6 +1225,7 @@ button {
   min-height: 0;
   flex: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--sn-space-2);
   margin: 0;
@@ -1234,8 +1235,8 @@ button {
 }
 
 .sn-note-card-wrap {
+  /* The card is the sole in-flow child. Its actions overlay the card. */
   position: relative;
-  display: grid;
 }
 
 .sn-note-card-wrap[data-dragging="true"] {
@@ -1266,6 +1267,7 @@ button {
 .sn-note-card {
   width: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sn-space-1);
   padding: 10px 40px 10px var(--sn-space-3);
   border: 1px solid var(--sn-line);
@@ -1279,8 +1281,10 @@ button {
     border-color 140ms ease;
 }
 
-/* The row window preserves its own measured scroll anchor across resizes. */
+/* Keep layout and paint inside the scrollport. Containing individual rows
+   would clip shadows and prevent menus from overlapping adjacent cards. */
 .sn-note-list {
+  contain: layout paint;
   overflow-anchor: none;
 }
 
@@ -6651,6 +6655,16 @@ textarea.sn-editor-title-input:focus-visible {
     box-shadow: var(--sn-shadow-card-lift);
   }
 
+  /* Preserve the bevel during a scroll burst without animating a blurred
+     shadow on every card that happens to pass under the pointer. */
+  .sn-library-panel .sn-note-list[data-scrolling]
+    .sn-note-card-wrap:not([data-menu-open], [data-dragging="true"], :focus-within)
+    > .sn-note-card[data-active="false"] {
+    box-shadow: inset 0 1px 0 var(--sn-rule-engraved-light), 0 1px 0 var(--sn-rule-engraved);
+    transition: none;
+    transform: none;
+  }
+
   /* One line of title; the date holds the right edge and gives way to the
      card's "…" under the pointer. */
   .sn-library-panel .sn-note-card strong {
@@ -6690,7 +6704,7 @@ textarea.sn-editor-title-input:focus-visible {
 
   .sn-library-panel .sn-note-card-wrap:hover .sn-note-card__date,
   .sn-library-panel .sn-note-card-wrap:has(:focus-visible) .sn-note-card__date,
-  .sn-library-panel .sn-note-card-wrap:has([aria-expanded="true"]) .sn-note-card__date {
+  .sn-library-panel .sn-note-card-wrap[data-menu-open] .sn-note-card__date {
     opacity: 0;
   }
 
