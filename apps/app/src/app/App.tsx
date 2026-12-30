@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, 
 import brandEmblemUrl from '../../src-tauri/icons/128x128@2x.png'
 import { useNoteLocation } from '@/viewmodel/note-location-view-model'
 import { AppProviders } from '@/app/providers'
-import type { EditorSaveFailure, EditorShellApi } from '@/ui/editor'
+import type { EditorSaveFailure, EditorShellApi, EditorShellProps } from '@/ui/editor'
 import { EmptyWorkspaceState } from '@/ui/components/notes/EmptyWorkspaceState'
 import { FolderTree } from '@/ui/components/notes/FolderTree'
 import { LockedNoteNotice } from '@/ui/components/notes/LockedNoteNotice'
@@ -33,12 +33,21 @@ import {
   useWorkspaceStartup,
 } from '@/viewmodel'
 
-// The editor drags TipTap, ProseMirror and KaTeX behind it, so it loads on
-// demand and the library renders on first paint instead of waiting for it.
 const WorkspaceInspector = memo(Inspector)
-const EditorShell = lazy(async () => ({
-  default: memo((await import('@/ui/editor')).EditorShell),
-}))
+// Load TipTap, ProseMirror and KaTeX only for an editor candidate. A chat
+// keeps its own lazy entry, and the hint never supplies document contents.
+const loadEditor = () => import('@/ui/editor')
+let preparedEditor: Awaited<ReturnType<typeof loadEditor>> | undefined
+async function preloadEditor() {
+  preparedEditor = await loadEditor()
+}
+const LazyEditor = lazy(async () => ({ default: (await loadEditor()).EditorShell }))
+const EditorShell = memo(function EditorShell(props: EditorShellProps) {
+  // A finished preload can mount synchronously. Keep the chosen component
+  // identity for this writer even if an in-flight import resolves later.
+  const [Surface] = useState(() => preparedEditor?.EditorShell ?? LazyEditor)
+  return <Surface {...props} />
+})
 const ChatShell = lazy(async () => ({
   default: (await import('@/ui/components/chat')).ChatShell,
 }))
@@ -47,7 +56,7 @@ type LibraryMode = 'notes' | 'trash'
 
 export function App() {
   return (
-    <AppProviders>
+    <AppProviders preloadEditor={preloadEditor}>
       <LocalizedWorkspace />
     </AppProviders>
   )
@@ -74,6 +83,13 @@ type EditorTransition = {
   running: boolean
 }
 
+// An effect inside the boundary runs only after its actual content commits.
+// The note model alone can be ready well before the lazy editor is available.
+function StartupSurface({ onReady }: { onReady: () => () => void }) {
+  useEffect(onReady, [onReady])
+  return null
+}
+
 export function AppWorkspace() {
   const { t } = useTranslation()
   const layout = useWorkspaceLayout()
@@ -98,13 +114,13 @@ export function AppWorkspace() {
 
   const activeNoteViewModel = useActiveNoteViewModel()
   const foldersViewModel = useFoldersViewModel()
-  const { deferList, opening } = useWorkspaceStartup(
+  const { deferList, opening, onSurfaceReady } = useWorkspaceStartup(
     activeNoteViewModel,
     foldersViewModel.activeFolderId === undefined && libraryMode === 'notes' && !isHomeView,
   )
   const notesViewModel = useNotesSearchViewModel({
     folderId: libraryMode === 'notes' ? foldersViewModel.activeFolderId : undefined,
-  }, deferList)
+  }, deferList && !isNarrow)
   const { searchQuery, setSearchQuery } = notesViewModel
   const trashViewModel = useTrashViewModel()
   const noteLocation = useNoteLocation()
@@ -667,6 +683,7 @@ export function AppWorkspace() {
                 onSaveError={handleEditorSaveError}
               />
             )}
+            {opening && activeNote && <StartupSurface onReady={onSurfaceReady} />}
             </Suspense>
           </section>
 

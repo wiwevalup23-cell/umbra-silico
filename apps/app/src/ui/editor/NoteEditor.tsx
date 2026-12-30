@@ -239,6 +239,11 @@ export function NoteEditor({
     () => normalizeEditorContent(note.document),
     [note.document],
   )
+  const extensions = useMemo(() => createNoteEditorExtensions({
+    onEditMath(kind, latex, pos) {
+      setMathDraft({ kind, latex, mode: 'edit', pos })
+    },
+  }), [])
   const editor = useEditor({
     autofocus: false,
     content: initialContent,
@@ -289,12 +294,10 @@ export function NoteEditor({
         return true
       },
     },
-    extensions: createNoteEditorExtensions({
-      onEditMath(kind, latex, pos) {
-        setMathDraft({ kind, latex, mode: 'edit', pos })
-      },
-    }),
-    immediatelyRender: false,
+    extensions,
+    // This is a client-only surface. Mount the body with its title and toolbar
+    // in one commit. Only the committed layout effect below acquires a writer.
+    immediatelyRender: true,
     onBlur() {
       void documentAutosaveRef.current.flush()
     },

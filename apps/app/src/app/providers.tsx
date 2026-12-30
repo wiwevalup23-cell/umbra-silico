@@ -6,7 +6,7 @@ import { createSyncEngine, type SyncEngine } from '@/sync'
 import { readSiliconSupabaseConfig } from '@/sync/supabase/supabase-config'
 import type { NoteId } from '@/shared/contracts'
 import { publicAsset } from '@/shared/public-asset'
-import { RepositoryProvider, SyncEngineProvider } from '@/viewmodel'
+import { RepositoryProvider, SyncEngineProvider, useAppUiStore } from '@/viewmodel'
 
 function ProviderState({ error }: { error?: string }) {
   return (
@@ -28,7 +28,9 @@ function ProviderState({ error }: { error?: string }) {
   )
 }
 
-export function AppProviders({ children }: PropsWithChildren) {
+type AppProvidersProps = PropsWithChildren<{ preloadEditor?: () => Promise<void> }>
+
+export function AppProviders({ children, preloadEditor }: AppProvidersProps) {
   const [startupSelection, setStartupSelection] = useState<Promise<NoteId | null>>()
   const [repository, setRepository] = useState<NoteRepository | null>(null)
   const [imageRepository, setImageRepository] = useState<ImageRepository | null>(null)
@@ -51,9 +53,17 @@ export function AppProviders({ children }: PropsWithChildren) {
           })
 
         if (cancelled) return
-        // Start the small lookup in parallel with the shell, before background
-        // cleanup and panel reads. No document or list data is prefetched.
-        const selection = nextRepository.firstVisibleNoteId?.().catch(() => null)
+        // The hint is metadata only. Warm the code while the selected document
+        // loads through its ordinary live query. A failed preload cannot cancel
+        // selection, and the editor can still use its normal lazy import.
+        const selection = (nextRepository.firstVisibleNoteHint?.().then(hint => {
+          const ui = useAppUiStore.getState()
+          if (!cancelled && hint?.preloadEditor && ui.activeFolderId === undefined &&
+              (!ui.activeNoteId || ui.activeNoteId === hint.id)) {
+            void preloadEditor?.().catch(() => undefined)
+          }
+          return hint?.id ?? null
+        }) ?? nextRepository.firstVisibleNoteId?.())?.catch(() => null)
 
         // Deferred expiry GC is optional; crash recovery and orphan cleanup
         // already completed inside createRepositories before UI publication.
@@ -97,7 +107,7 @@ export function AppProviders({ children }: PropsWithChildren) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [preloadEditor])
 
   if (error) {
     return <ProviderState error={error} />
