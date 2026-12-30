@@ -1,8 +1,9 @@
+import { listChangeKey } from '@/local-store/contracts'
 import type {
   BackupBatch, FolderDeletion, LocalNotesStore, NoteAcknowledgement, StoredNoteRow,
   StoredSyncOperationRow,
 } from '@/local-store/contracts'
-import { folderIdSchema, noteIdSchema, noteVersionSchema } from '@/shared/contracts'
+import { folderIdSchema, noteVersionSchema } from '@/shared/contracts'
 import { chatTail, packStoredPair, packChatRow, readCompleteNote } from '@/local-store/chat-pages'
 import {
   clearPages, fetchPages, migratePages, readPage, readRows, updatePages,
@@ -24,6 +25,7 @@ import {
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
+  startupHint,
   rowToNote,
   rowToOperation,
 } from '@/local-store/serialization'
@@ -54,7 +56,15 @@ export class DexieNotesStore implements LocalNotesStore {
   // deliberately reject duplicate keys, including keys inserted by another tab.
   private get writeTables() {
     const { notes, noteOps, noteList, noteSearch, opHistory } = this.db
-    return [notes, noteOps, noteList, noteSearch, opHistory, this.db.chatPages, this.db.chatRefs]
+    return [notes, noteOps, noteList, noteSearch, opHistory, this.db.chatPages, this.db.chatRefs, this.db.syncState]
+  }
+
+  // The read and increment are serialized with all writers of the projection,
+  // including other tabs. No separate post-commit invalidation can be lost.
+  private async markListChange(id = '') {
+    const previous = await this.getSyncState(listChangeKey)
+    const next = Number.parseInt(previous ?? '0', 10) + 1
+    await this.setSyncState(listChangeKey, `${next}:${id}`)
   }
 
   private async writeNotes(rows: StoredNoteRow[], insert = false) {
@@ -64,6 +74,7 @@ export class DexieNotesStore implements LocalNotesStore {
     else await notes.bulkPut(rows)
     await noteList.bulkPut(rows.map(listProjection))
     await noteSearch.bulkPut(rows.map(searchProjection))
+    await this.markListChange(rows.length === 1 ? rows[0].id : '')
   }
 
   private async insertOps(operations: StoredSyncOperationRow[]) {
@@ -195,6 +206,10 @@ export class DexieNotesStore implements LocalNotesStore {
   }
 
   async firstVisibleNoteId() {
+    return (await this.firstVisibleNoteHint())?.id ?? null
+  }
+
+  async firstVisibleNoteHint() {
     const { notes, noteList } = this.db
     return this.db.transaction('r', notes, noteList, async () => {
       // Reverse cursors reverse tied primary keys too. Use the ordinary list
@@ -203,7 +218,7 @@ export class DexieNotesStore implements LocalNotesStore {
       if (!ids.length) return null
       const [head, next] = await noteList.bulkGet(ids)
       if (!head || head.deletedAt !== null || head.updatedAt === next?.updatedAt) return null
-      return noteIdSchema.parse(head.id)
+      return startupHint(head)
     })
   }
 
@@ -292,7 +307,7 @@ export class DexieNotesStore implements LocalNotesStore {
   async putConflict(note: LocalNote, copy: LocalNote) {
     const current = await packChatRow(noteToRow(note))
     const extra = await packChatRow(noteToRow(copy))
-    await this.db.transaction('rw', [...this.writeTables, this.db.syncState], async () => {
+    await this.db.transaction('rw', this.writeTables, async () => {
       await updatePages(this.db, [current, extra])
       await this.writeNotes([current.row])
       await this.writeNotes([extra.row], true)
@@ -317,7 +332,7 @@ export class DexieNotesStore implements LocalNotesStore {
     const current = await packChatRow(noteToRow(note))
     const history = op ? await packChatRow(operationToRow(assertOperation(op))) : null
     const extra = copy ? await packChatRow(noteToRow(copy)) : null
-    await this.db.transaction('rw', [...this.writeTables, syncState], async () => {
+    await this.db.transaction('rw', this.writeTables, async () => {
       await clearPages(this.db, note.id)
       await updatePages(this.db, [current, ...(history ? [history] : []), ...(extra ? [extra] : [])])
       await this.writeNotes([current.row])
@@ -336,6 +351,7 @@ export class DexieNotesStore implements LocalNotesStore {
       await notes.delete(id)
       await noteList.delete(id)
       await noteSearch.delete(id)
+      await this.markListChange()
     })
   }
 
@@ -348,6 +364,7 @@ export class DexieNotesStore implements LocalNotesStore {
     await this.db.notes.update(id, patch)
     await this.db.noteList.update(id, patch)
     await this.db.noteSearch.delete(id)
+    await this.markListChange(id)
   }
 
   async softDeleteNoteWithOp(id: NoteId, deletedAt: string, op: SyncOperation) {
@@ -488,6 +505,7 @@ export class DexieNotesStore implements LocalNotesStore {
           }
           await this.db.notes.update(ack.noteId, patch)
           await this.db.noteList.update(ack.noteId, patch)
+          await this.markListChange(ack.noteId)
         }
       }
       return true

@@ -22,7 +22,8 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
   readonly tags: ReadonlySet<LiveQueryTag>
 
   private readonly listeners = new Set<() => void>()
-  private readonly loadSnapshot: () => Promise<TValue>
+  private readonly loadSnapshot: (previous?: TValue) => Promise<TValue>
+  private readonly equals?: (previous: TValue, next: TValue) => boolean
   private readonly signature: LiveQuerySignature<TValue>
   private readonly onDispose: (query: StoreBackedLiveQuery<TValue>) => void
   private readonly onRetain: (query: StoreBackedLiveQuery<TValue>) => void
@@ -36,18 +37,20 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
 
   constructor(options: {
     initialSnapshot: TValue
-    loadSnapshot: () => Promise<TValue>
+    loadSnapshot: (previous?: TValue) => Promise<TValue>
+    equals?: (previous: TValue, next: TValue) => boolean
     onDispose?: (query: StoreBackedLiveQuery<TValue>) => void
     onRetain?: (query: StoreBackedLiveQuery<TValue>) => void
     signature?: LiveQuerySignature<TValue>
     tags: Iterable<LiveQueryTag>
   }) {
     this.loadSnapshot = options.loadSnapshot
+    this.equals = options.equals
     this.signature = options.signature ?? ((value) => JSON.stringify(value) ?? '')
     this.onDispose = options.onDispose ?? (() => undefined)
     this.onRetain = options.onRetain ?? (() => undefined)
     this.snapshot = options.initialSnapshot
-    this.snapshotSignature = this.signature(options.initialSnapshot)
+    this.snapshotSignature = this.equals ? '' : this.signature(options.initialSnapshot)
     this.tags = new Set(options.tags)
     void this.refresh()
   }
@@ -89,13 +92,13 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
     void this.refresh()
   }
 
-  async refresh(load: () => Promise<TValue> = this.loadSnapshot, onAccepted?: () => void): Promise<void> {
+  async refresh(load?: () => Promise<TValue>, onAccepted?: () => void): Promise<void> {
     if (this.disposed) {
       return
     }
 
     const version = ++this.refreshVersion
-    const nextSnapshot = await load()
+    const nextSnapshot = await (load ? load() : this.loadSnapshot(this.isLoading ? undefined : this.snapshot))
 
     // A dispose that landed while the snapshot was loading has to win,
     // otherwise a released query would still notify listeners it dropped.
@@ -104,10 +107,10 @@ export class StoreBackedLiveQuery<TValue> implements LiveQuery<TValue> {
     }
 
     onAccepted?.()
-    const nextSignature = this.signature(nextSnapshot)
+    const nextSignature = this.equals ? '' : this.signature(nextSnapshot)
     const wasLoading = this.isLoading
     this.isLoading = false
-    if (nextSignature !== this.snapshotSignature) {
+    if (this.equals ? !this.equals(this.snapshot, nextSnapshot) : nextSignature !== this.snapshotSignature) {
       this.snapshot = nextSnapshot
       this.snapshotSignature = nextSignature
       this.emit()

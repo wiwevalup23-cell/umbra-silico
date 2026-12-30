@@ -13,6 +13,7 @@ import {
   localImageMetaSchema,
   localNoteSchema,
   noteListItemSchema,
+  noteIdSchema,
   parseAutomationEventRecord,
   type JsonValue,
   syncOperationSchema,
@@ -200,6 +201,14 @@ export const storedNoteListColumns = [
   'updatedAt',
   'syncStatus',
 ] as const satisfies ReadonlyArray<keyof StoredNoteListRow>
+
+/** A loading hint, never a source of visible content. Older notes have no kind. */
+export function startupHint(row: Pick<StoredNoteListRow, 'id' | 'isLocked' | 'properties'>) {
+  const id = noteIdSchema.parse(row.id)
+  if (row.isLocked !== 0) return { id, preloadEditor: false }
+  const kind = row.properties ? (parseJson(row.properties) as Partial<NoteProperties>)?.kind : undefined
+  return { id, preloadEditor: kind === undefined || kind === 'standard' }
+}
 
 /**
  * Builds a list item straight from the stored row, without ever touching the

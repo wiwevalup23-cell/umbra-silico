@@ -1,3 +1,4 @@
+export { listChangeKey } from './local-notes-store'
 export type { LocalNotesStore, FolderDeletion, BackupBatch, LibraryIds, NoteAcknowledgement } from './local-notes-store'
 export type { BinaryBlobStore, ImageBlobKey, ImageRecoveryEntry, LocalImagesStore } from './local-images-store'
 export type {

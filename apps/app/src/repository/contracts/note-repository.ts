@@ -54,6 +54,8 @@ export interface NoteRepository {
   /** Display-only chat window. Edits, attachments, history and sync use complete documents. */
   liveWorkspaceNote?(noteId: NoteId): LiveQuery<WorkspaceNote | null>
   firstVisibleNoteId?(): Promise<NoteId | null>
+  /** Load editor code only. Never open content or infer an unlock session from this hint. */
+  firstVisibleNoteHint?(): Promise<{ id: NoteId; preloadEditor: boolean } | null>
   liveNoteList(query?: NoteListQuery): LiveQuery<NoteListItem[]>
   liveTrashList(): LiveQuery<NoteListItem[]>
   liveFolderTree(): LiveQuery<FolderTreeNode[]>

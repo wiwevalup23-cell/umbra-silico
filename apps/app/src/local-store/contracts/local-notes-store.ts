@@ -11,6 +11,11 @@ import type {
   FolderId,
 } from '@/shared/contracts'
 
+// Stored in the existing local sync-state table, never sent to the server.
+// A decimal sequence and the optional single changed id, separated by ':'.
+// A missing id or skipped sequence always requires a complete projection.
+export const listChangeKey = 'notes:list-change'
+
 export type FolderDeletion = {
   folder: LocalFolder
   deletedAt: string
@@ -56,6 +61,7 @@ export interface LocalNotesStore extends AutomationEventStore {
   listNotes(ids?: readonly NoteId[]): Promise<NoteListItem[]>
   /** Fast startup hint, null if the normal ordered list must decide. */
   firstVisibleNoteId(): Promise<NoteId | null>
+  firstVisibleNoteHint(): Promise<{ id: NoteId; preloadEditor: boolean } | null>
   folderNoteCounts(): Promise<Map<FolderId, number>>
   listDeletedNotes(): Promise<NoteListItem[]>
   /**

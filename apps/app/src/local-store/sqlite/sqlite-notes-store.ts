@@ -1,4 +1,5 @@
 import { chatTail, readCompleteNote } from '@/local-store/chat-pages'
+import { listChangeKey } from '@/local-store/contracts'
 import type {
   BackupBatch,
   FolderDeletion,
@@ -22,6 +23,7 @@ import {
   rowToCryptoProfile,
   rowToFolder,
   rowToListItem,
+  startupHint,
   rowToNote,
   rowToOperation,
   rowMatchesSearch,
@@ -45,7 +47,7 @@ import {
 import { runSqlStatements, withTransactions } from '@/local-store/sqlite/sqlite-driver'
 import { loadTauriSqliteDatabase } from '@/local-store/sqlite/tauri-sqlite-driver'
 import sqliteSchema from '@/local-store/sqlite/sqlite-schema.sql?raw'
-import { folderIdSchema, noteIdSchema, noteVersionSchema } from '@/shared/contracts'
+import { folderIdSchema, noteVersionSchema } from '@/shared/contracts'
 import type {
   AutomationEventId,
   AutomationEventRecord,
@@ -262,6 +264,18 @@ function automationEventBindValues(event: AutomationEventRecord): SqlBindValue[]
   ]
 }
 
+// Use the same transaction as the note change. SQLite reads the numeric
+// prefix up to ':' when casting the old value to an integer.
+function listChange(id = ''): SqlStatement {
+  return {
+    query: `insert into sync_state (key, value, updated_at) values ($1, '1:' || $2, $3)
+            on conflict(key) do update set
+              value = (cast(sync_state.value as integer) + 1) || ':' || $2,
+              updated_at = excluded.updated_at`,
+    bindValues: [listChangeKey, id, new Date().toISOString()],
+  }
+}
+
 export class SqliteNotesStore implements LocalNotesStore {
   private readonly db: Required<SqlDatabase>
 
@@ -318,7 +332,9 @@ export class SqliteNotesStore implements LocalNotesStore {
       ...insertRows(folderInsert, folders.map(folderBindValues)),
       ...insertRows(noteInsert, rows.map(noteBindValues)),
     ]
-    if (statements.length) await this.db.executeTransaction([...await pages.reserve(this.db), ...statements])
+    if (statements.length) await this.db.executeTransaction([
+      ...await pages.reserve(this.db), ...statements, ...(notes.length ? [listChange()] : []),
+    ])
   }
 
   async listAllNotes() {
@@ -346,10 +362,16 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async firstVisibleNoteId() {
-    const [head, next] = await this.db.select<{ id: string; updated: string }>(
-      'select id, updated_at as updated from notes where deleted_at is null order by updated_at desc limit 2',
+    return (await this.firstVisibleNoteHint())?.id ?? null
+  }
+
+  async firstVisibleNoteHint() {
+    const [head, next] = await this.db.select<Pick<StoredNoteListRow, 'id' | 'isLocked' | 'properties' | 'updatedAt'>>(
+      `select id, updated_at as updatedAt, is_locked as isLocked,
+              case when is_locked = 0 then properties end as properties
+       from notes where deleted_at is null order by updated_at desc limit 2`,
     )
-    return head && head.updated !== next?.updated ? noteIdSchema.parse(head.id) : null
+    return head && head.updatedAt !== next?.updatedAt ? startupHint(head) : null
   }
 
   async folderNoteCounts() {
@@ -419,7 +441,7 @@ export class SqliteNotesStore implements LocalNotesStore {
 
   async putNote(note: LocalNote) {
     const pages = new ChatPageBatch()
-    await this.write(pages, [this.noteUpsertStatement(await pages.pack(noteToRow(note)))])
+    await this.write(pages, [this.noteUpsertStatement(await pages.pack(noteToRow(note)))], note.id)
   }
 
   async putConflict(note: LocalNote, copy: LocalNote) {
@@ -437,7 +459,7 @@ export class SqliteNotesStore implements LocalNotesStore {
   async putNoteWithOp(note: LocalNote, op: SyncOperation) {
     const pages = new ChatPageBatch()
     const pair = await pages.pair(note, op)
-    await this.write(pages, [this.noteUpsertStatement(pair.note), this.operationInsertStatement(pair.op)])
+    await this.write(pages, [this.noteUpsertStatement(pair.note), this.operationInsertStatement(pair.op)], note.id)
   }
 
   async putNoteWithOpReplacingNoteOps(note: LocalNote, op?: SyncOperation, copy?: LocalNote) {
@@ -452,16 +474,14 @@ export class SqliteNotesStore implements LocalNotesStore {
   }
 
   async hardDeleteNote(id: NoteId) {
-    await this.db.execute('delete from notes where id = $1', [id])
+    await this.db.executeTransaction([{ query: 'delete from notes where id = $1', bindValues: [id] }, listChange()])
   }
 
   async softDeleteNote(id: NoteId) {
-    await this.db.execute(
-      `update notes
-       set deleted_at = $1, sync_status = $2
-       where id = $3`,
-      [new Date().toISOString(), 'dirty', id],
-    )
+    await this.db.executeTransaction([{
+      query: 'update notes set deleted_at = $1, sync_status = $2 where id = $3',
+      bindValues: [new Date().toISOString(), 'dirty', id],
+    }, listChange(id)])
   }
 
   async softDeleteNoteWithOp(id: NoteId, deletedAt: string, op: SyncOperation) {
@@ -521,7 +541,7 @@ export class SqliteNotesStore implements LocalNotesStore {
   async enqueueOp(op: SyncOperation) {
     const pages = new ChatPageBatch()
     const row = await pages.pack(operationToRow(assertOperation(op)))
-    await this.write(pages, [this.operationInsertStatement(row)])
+    await this.write(pages, [this.operationInsertStatement(row)], false)
   }
 
   async countPendingOps() {
@@ -679,6 +699,7 @@ export class SqliteNotesStore implements LocalNotesStore {
                   and coalesce(remote_revision, 0) < $1 and coalesce(base_remote_revision, 0) < $1`,
         bindValues: [ack.remoteRevision, ack.noteId, opId],
       },
+      listChange(ack.noteId),
     ])
     return true
   }
@@ -774,8 +795,9 @@ export class SqliteNotesStore implements LocalNotesStore {
     )
   }
 
-  private async write(pages: ChatPageBatch, statements: SqlStatement[]) {
+  private async write(pages: ChatPageBatch, statements: SqlStatement[], changedId: string | false = '') {
     const reservations = await pages.reserve(this.db)
+    if (changedId !== false) statements.push(listChange(changedId))
     if (!reservations.length && statements.length === 1) {
       await this.db.execute(statements[0].query, statements[0].bindValues)
       return

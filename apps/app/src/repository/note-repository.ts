@@ -27,6 +27,7 @@ import {
   selectExpiredNoteOps,
   type NoteHistoryRetentionPolicy,
 } from '@/repository/note-history'
+import { createListReader, sameNoteList } from '@/repository/note-list-reader'
 import { NoteWriteQueue } from '@/repository/note-write-queue'
 import { migrateRetiredDocumentFonts } from '@/shared/document-fonts'
 import { sanitizeNoteDocumentStyles } from '@/shared/document-styles'
@@ -254,10 +255,13 @@ export class DefaultNoteRepository implements NoteRepository {
     return this.registerLiveQuery(
       new StoreBackedLiveQuery<NoteListItem[]>({
         initialSnapshot: [],
-        loadSnapshot: () => this.loadNoteList(query),
+        loadSnapshot: createListReader(
+          this.localStore, query, () => this.unlockedSessions.size > 0,
+          ids => this.loadNoteList(query, ids),
+        ),
         onDispose: (disposed) => this.liveQueries.unregister(disposed),
         onRetain: (retained) => this.liveQueries.register(retained),
-        signature: noteListSignature,
+        equals: sameNoteList,
         tags: ['notes'],
       }),
     )
@@ -278,6 +282,10 @@ export class DefaultNoteRepository implements NoteRepository {
 
   firstVisibleNoteId() {
     return this.localStore.firstVisibleNoteId()
+  }
+
+  firstVisibleNoteHint() {
+    return this.localStore.firstVisibleNoteHint()
   }
 
   liveFolderTree() {
@@ -1281,9 +1289,9 @@ export class DefaultNoteRepository implements NoteRepository {
     return this.getUnlockedSession(noteId)?.note ?? note
   }
 
-  private async loadNoteList(query: NoteListQuery): Promise<NoteListItem[]> {
+  private async loadNoteList(query: NoteListQuery, selected?: NoteId[]): Promise<NoteListItem[]> {
     const term = query.search?.trim()
-    let matching: NoteId[] | undefined
+    let matching = selected
     if (term) {
       const ids = new Set(await this.localStore.searchNoteIds(term))
       // Unlocked plaintext stays in memory. Recheck lock state after the read.
