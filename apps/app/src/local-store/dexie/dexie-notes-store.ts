@@ -212,13 +212,24 @@ export class DexieNotesStore implements LocalNotesStore {
   async firstVisibleNoteHint() {
     const { notes, noteList } = this.db
     return this.db.transaction('r', notes, noteList, async () => {
-      // Reverse cursors reverse tied primary keys too. Use the ordinary list
-      // to resolve ties, deletions and inconsistent projections.
-      const ids = await notes.orderBy('updatedAt').reverse().limit(2).primaryKeys()
-      if (!ids.length) return null
-      const [head, next] = await noteList.bulkGet(ids)
-      if (!head || head.deletedAt !== null || head.updatedAt === next?.updatedAt) return null
-      return startupHint(head)
+      // Keep the usual two-key lookup. Only extend it when trash obscures
+      // the first visible row or a possible tie. Never load note bodies.
+      let head: ListProjection | undefined
+      for (const [offset, size] of [[0, 2], [2, 6]] as const) {
+        const ids = await notes.orderBy('updatedAt').reverse().offset(offset).limit(size).primaryKeys()
+        const rows = ids.length ? await noteList.bulkGet(ids) : []
+        for (const row of rows) {
+          if (!row) return null
+          if (head && row.updatedAt < head.updatedAt) return startupHint(head)
+          if (row.deletedAt !== null) continue
+          // Reverse cursors reverse tied primary keys too. Let the list decide.
+          if (head) return null
+          head = row
+        }
+        if (ids.length < size) return head ? startupHint(head) : null
+      }
+      // The next unseen key could still tie the candidate at the limit.
+      return null
     })
   }
 

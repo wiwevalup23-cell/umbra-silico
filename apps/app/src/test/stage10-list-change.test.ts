@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DexieNotesStore } from '@/local-store/dexie/dexie-notes-store'
 import { DefaultNoteRepository } from '@/repository'
-import { emptyNoteProperties, type NoteId } from '@/shared/contracts'
+import { emptyNoteProperties, noteIdSchema, type NoteId } from '@/shared/contracts'
 import { engines, identity, openLibrary } from './stage4-harness'
 
 describe.each(engines)('%s list changes', engine => {
@@ -104,6 +105,63 @@ describe.each(engines)('%s list changes', engine => {
       expect(q.getSnapshot()).toBe(latest)
       expect(latest).toEqual(await read())
     } finally { resume(); q.dispose() }
+  })
+
+  async function addNewerTrash(count: number) {
+    const sample = (await db.store.getNote(b))!
+    const notes = Array.from({ length: count }, (_, i) => {
+      const updatedAt = new Date(Date.parse(now) + i + 1).toISOString()
+      return { ...sample, id: noteIdSchema.parse('trash_' + i), updatedAt, deletedAt: updatedAt, lastOpId: null }
+    })
+    await db.store.insertBackupBatch({ notes, folders: [], cryptoProfile: null })
+  }
+
+  it('keeps an indexed startup hint after trashing the latest note, without opening documents', async () => {
+    now = '2026-01-01T12:00:00.000Z'
+    await repo.deleteNote(b)
+    const read = vi.spyOn(db.store, 'getNote')
+    const list = vi.spyOn(db.store, 'listNotes')
+    expect(await repo.firstVisibleNoteHint()).toEqual({ id: a, preloadEditor: true })
+    expect(await repo.firstVisibleNoteId()).toBe(a)
+    expect(read).not.toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
+    await repo.deleteNote(a)
+    expect(await repo.firstVisibleNoteHint()).toBeNull()
+  })
+
+  it('skips a short run of newer trash, but still rejects tied live candidates behind it', async () => {
+    now = '2026-01-01T12:00:00.000Z'
+    const chat = await repo.createNote({ properties: { ...emptyNoteProperties, kind: 'chat' } })
+    await addNewerTrash(3)
+    expect(await repo.firstVisibleNoteHint()).toEqual({ id: chat, preloadEditor: false })
+    await repo.createNote({ title: 'tied' })
+    expect(await repo.firstVisibleNoteHint()).toBeNull()
+  })
+
+  it('does not guess when a live tie straddles the Dexie probe limit', async () => {
+    await repo.createNote({ title: 'tied' })
+    await addNewerTrash(7)
+    expect(await repo.firstVisibleNoteHint()).toBeNull()
+  })
+
+  it('bounds the Dexie startup probe when a long run of trash hides the first live row', async () => {
+    await addNewerTrash(32)
+    const list = vi.spyOn(db.store, 'listNotes')
+    if (engine === 'Dexie') {
+      const { notes, noteList } = (db.store as DexieNotesStore).db
+      let reads = 0
+      notes.hook('reading', () => { throw new Error('Unexpected note body read') })
+      noteList.hook('reading', row => {
+        reads++
+        return row
+      })
+      expect(await repo.firstVisibleNoteHint()).toBeNull()
+      expect(reads).toBeGreaterThan(0)
+      expect(reads).toBeLessThanOrEqual(8)
+    } else {
+      expect(await repo.firstVisibleNoteHint()).toEqual({ id: b, preloadEditor: true })
+    }
+    expect(list).not.toHaveBeenCalled()
   })
 
   it('only hints editor code for an unambiguous ordinary note, without opening bodies', async () => {
