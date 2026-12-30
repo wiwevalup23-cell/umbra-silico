@@ -1,10 +1,16 @@
-import { act, createRef } from 'react'
+import { act, createRef, memo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import { folderIdSchema, type FolderId } from '@/shared/contracts/folder'
+import { createTranslator } from '@/shared/i18n'
+import { NoteList } from '@/ui/components/notes/NoteList'
+import { TranslationContext } from '@/ui/i18n/translation-context'
 import { noteIdSchema, type NoteListItem } from '@/shared/contracts/note'
 import { VirtualNoteRows } from '@/ui/components/notes/VirtualNoteRows'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+// Exercise the same memoization boundary as NoteList, including live listeners.
+const MemoRows = memo(VirtualNoteRows)
 const notes: NoteListItem[] = Array.from({ length: 10_000 }, (_, i) => ({
   id: noteIdSchema.parse('id_' + i), title: 'Title ' + i, preview: '',
   parentFolderId: null, isLocked: false, syncStatus: 'synced', updatedAt: '2020-01-02T12:00:00Z',
@@ -30,11 +36,11 @@ function setup() {
     unobserve(node: Element) { observed.delete(node) }
     disconnect() { disconnect(); observed.clear() }
   })
-  function resize(node: Element, height: number, userScroll?: number) {
+  function resize(node: Element, height: number, userScroll?: number, inlineSize = 250) {
     expect(observed.has(node)).toBe(true)
     act(() => {
       notify([{
-        target: node, borderBoxSize: [{ blockSize: height, inlineSize: 250 }],
+        target: node, borderBoxSize: [{ blockSize: height, inlineSize }],
         contentRect: node.getBoundingClientRect(), devicePixelContentBoxSize: [], contentBoxSize: [],
       }])
       if (userScroll !== undefined) {
@@ -58,7 +64,7 @@ function setup() {
   function render(rows = notes, active = notes[0], viewKey = 'all', pending = false) {
     act(() => root.render(
       <ul className="sn-note-list" ref={listRef} style={{ rowGap: '6px' }}>
-        <VirtualNoteRows listRef={listRef} notes={rows} activeNoteId={active.id}
+        <MemoRows listRef={listRef} notes={rows} activeNoteId={active.id}
           viewKey={viewKey} isSearchPending={pending} renderRow={renderRow} />
       </ul>,
     ))
@@ -244,4 +250,111 @@ it('restores normal card shadows after a scroll burst and cancels the timeout on
   render(notes.slice(0, 10))
   expect(list.hasAttribute('data-scrolling')).toBe(false)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('N3 keeps measured rows, observers and the active scroll burst through a background list refresh', () => {
+  vi.useFakeTimers()
+  const { list, row, resize, scroll, render, disconnect } = setup()
+  resize(list, 300)
+  resize(row(5), 95)
+  const top = 46 * 4000 + 55 + 7
+  scroll(top)
+  expect(row(5)).toBeNull()
+  const mutations = vi.spyOn(MutationObserver.prototype, 'disconnect')
+  const removed = vi.spyOn(list, 'removeEventListener')
+  const refreshed = notes.map((note, i) => i === 4001 ? { ...note, title: 'Autosave' } : { ...note })
+  render(refreshed)
+  expect.soft(list.scrollTop).toBe(top)
+  expect.soft(list.hasAttribute('data-scrolling')).toBe(true)
+  expect.soft(disconnect).not.toHaveBeenCalled()
+  expect.soft(mutations).not.toHaveBeenCalled()
+  expect.soft(removed).not.toHaveBeenCalled()
+  // The same observer and listener must now update the latest offsets.
+  resize(row(3998), 60)
+  expect(list.scrollTop).toBe(top + 20)
+  scroll(top + 46 * 100 + 20)
+  expect(row(4100)).toBeTruthy()
+  vi.advanceTimersByTime(210)
+  expect(list.hasAttribute('data-scrolling')).toBe(false)
+})
+
+it('N3 associates measurements with note IDs across reordering and invalidates a changed card', () => {
+  const { list, row, resize, scroll, render } = setup()
+  resize(row(5), 95)
+  resize(row(7), 65)
+  scroll(46 * 5000 + 55 + 25 + 7)
+  const moved = [...notes.slice(0, 5), ...notes.slice(6), notes[5]]
+  render(moved)
+  expect(list.scrollTop).toBe(46 * 4999 + 25 + 7)
+  const edited = moved.slice()
+  edited[6] = { ...notes[7], preview: 'A new second line' }
+  render(edited)
+  expect(list.scrollTop).toBe(46 * 4999 + 30 + 7)
+})
+
+it('N3 drops stale offscreen measurements on width and typography changes without losing the anchor', () => {
+  const { list, row, resize, scroll } = setup()
+  resize(list, 300)
+  resize(row(5), 95)
+  scroll(46 * 4000 + 55 + 7)
+  resize(list, 300, undefined, 316)
+  expect(list.scrollTop).toBe(46 * 4000 + 7)
+  resize(row(3997), 100)
+  scroll(46 * 5000 + 60 + 7)
+  list.style.fontSize = '18px'
+  resize(list, 300, undefined, 316)
+  expect(list.scrollTop).toBe(46 * 5000 + 7)
+})
+
+it('N6 uses folder identity for scroll memory even with identical paths and renamed folders', () => {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  cleanups.push(() => { act(() => root.unmount()); host.remove() })
+  const translator = createTranslator('en')
+  const a = folderIdSchema.parse('a')
+  const b = folderIdSchema.parse('b')
+  function show(folderId: FolderId | null | undefined, title = 'Shared') {
+    const scope = { folderId }
+    const start = folderId === b ? 500 : 0
+    act(() => root.render(
+      <TranslationContext.Provider value={translator}>
+        <NoteList {...scope} notes={notes.slice(start, start + 500)} activeNoteId={null}
+          isUnfiled={folderId === null} scopeLabel={title} scopePath={'Library / ' + title}
+          onCreateNote={vi.fn()} onSelectNote={vi.fn()} onOpenLockedNote={vi.fn()} />
+      </TranslationContext.Provider>,
+    ))
+    return host.querySelector<HTMLUListElement>('.sn-note-list')!
+  }
+  function scroll(top: number) {
+    const list = host.querySelector<HTMLUListElement>('.sn-note-list')!
+    act(() => { list.scrollTop = top; list.dispatchEvent(new Event('scroll')) })
+  }
+  show(a)
+  scroll(9207)
+  expect(show(b).scrollTop).toBe(0)
+  scroll(6909)
+  expect(show(a, 'Renamed').scrollTop).toBe(9207)
+  expect(show(b).scrollTop).toBe(6909)
+  expect(show(undefined).scrollTop).toBe(0)
+  scroll(145)
+  expect(show(null).scrollTop).toBe(0)
+  expect(show(undefined).scrollTop).toBe(145)
+})
+
+it('N3 keeps an offscreen height when a dirty note is acknowledged without a visible status change', () => {
+  const { list, row, resize, scroll, render } = setup()
+  const pending = notes.slice()
+  pending[5] = { ...notes[5], syncStatus: 'dirty' }
+  render(pending)
+  resize(row(5), 95)
+  const top = 46 * 4000 + 55 + 7
+  scroll(top)
+  render(notes)
+  expect(list.scrollTop).toBe(top)
+  const conflict = notes.slice()
+  conflict[5] = { ...notes[5], syncStatus: 'conflict' }
+  render(conflict)
+  expect(list.scrollTop).toBe(46 * 4000 + 7)
 })

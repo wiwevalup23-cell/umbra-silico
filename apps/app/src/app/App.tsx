@@ -557,6 +557,7 @@ export function AppWorkspace() {
                 />
               ) : (
                 <NoteList
+                  folderId={foldersViewModel.activeFolderId}
                   activeNoteId={notesViewModel.activeNoteId}
                   hasRemote={syncViewModel.hasRemote}
                   isUnfiled={foldersViewModel.activeFolderId === null}

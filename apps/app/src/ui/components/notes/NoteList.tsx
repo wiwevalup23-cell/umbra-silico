@@ -1,8 +1,10 @@
 import {
   memo, useCallback, useLayoutEffect, useMemo, useRef, type DragEvent, type ReactNode,
 } from 'react'
+import type { FolderId } from '@/shared/contracts/folder'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
 import { VirtualNoteRows } from './VirtualNoteRows'
+import { sameNoteListItem } from './note-row-equality'
 import { NoteCard } from '@/ui/components/notes/NoteCard'
 import { UiIcon } from '@/ui/icons/ui/UiIcon'
 import { SquircleButton } from '@/ui/components/silicon/SquircleButton'
@@ -14,6 +16,8 @@ const NoteRows = memo(VirtualNoteRows)
 type NoteListProps = {
   activeNoteId: NoteId | null
   activeNoteTitle?: string
+  /** Undefined selects all notes, null selects notes outside folders. */
+  folderId?: FolderId | null
   isSearchPending?: boolean
   hasRemote?: boolean
   isUnfiled?: boolean
@@ -62,20 +66,6 @@ function useCardActions(handlers: CardHandlers) {
   }), [canDelete, canDrag, canMove])
 }
 
-function sameValues(a?: string[], b?: string[]) {
-  if (a === b) return true
-  if (!a || !b || a.length !== b.length) return false
-  return a.every((item, i) => item === b[i])
-}
-
-function sameItem(a: NoteListItem, b: NoteListItem) {
-  return a === b || (a.id === b.id && a.title === b.title && a.preview === b.preview &&
-    a.updatedAt === b.updatedAt && a.isLocked === b.isLocked && a.kind === b.kind &&
-    a.parentFolderId === b.parentFolderId && a.syncStatus === b.syncStatus &&
-    a.propertyStatus === b.propertyStatus && sameValues(a.propertyMarkers, b.propertyMarkers) &&
-    sameValues(a.tags, b.tags))
-}
-
 type RowProps = {
   actions: ReturnType<typeof useCardActions>
   active: boolean
@@ -96,7 +86,7 @@ const CardRow = memo(function CardRow({ actions, active, note }: RowProps) {
     />
   )
 }, (a, b) => a.active === b.active && a.day === b.day && a.actions === b.actions &&
-  sameItem(a.note, b.note))
+  sameNoteListItem(a.note, b.note))
 
 export function NoteList({
   activeNoteId,
@@ -104,6 +94,7 @@ export function NoteList({
   isSearchPending = false,
   hasRemote = false,
   isUnfiled = false,
+  folderId = isUnfiled ? null : undefined,
   navigationSlot,
   notes,
   onCollapse,
@@ -122,7 +113,7 @@ export function NoteList({
   syncStatus = 'synced',
   trashCount = 0,
 }: NoteListProps) {
-  const { plural, t } = useTranslation()
+  const { locale, plural, t } = useTranslation()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const actions = useCardActions({
     onSelectNote, onOpenLockedNote, onDeleteNote, onMoveNote, onDragNoteStart,
@@ -251,7 +242,8 @@ export function NoteList({
           listRef={listRef}
           notes={notes}
           activeNoteId={activeNoteId}
-          viewKey={JSON.stringify([scopePath ?? scopeLabel, searchQuery.trim()])}
+          viewKey={JSON.stringify({ folderId, query: searchQuery.trim() })}
+          presentationKey={locale + day}
           isSearchPending={isSearchPending}
           renderRow={renderRow}
         />

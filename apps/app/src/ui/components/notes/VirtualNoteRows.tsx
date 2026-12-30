@@ -3,12 +3,14 @@ import {
   type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
+import { sameHeight } from './note-row-equality'
 
 type Props = {
   listRef: RefObject<HTMLUListElement | null>
   notes: NoteListItem[]
   activeNoteId: NoteId | null
   viewKey: string
+  presentationKey?: string
   isSearchPending?: boolean
   renderRow: (note: NoteListItem, index: number, active: boolean) => ReactNode
 }
@@ -20,33 +22,73 @@ const RESERVE = 4
 const SCROLL_IDLE_MS = 200
 const THRESHOLD = 100
 
+type Measurement = { note: NoteListItem; height: number }
+type Geometry = {
+  rows: Map<NoteId, Measurement>
+  gap: number
+  padding: number
+  width?: number
+  typography?: string
+  presentationKey?: string
+}
+
+function estimateHeight(note: NoteListItem) {
+  const extra = note.tags?.length || note.propertyMarkers?.length ||
+    (note.propertyStatus && note.propertyStatus !== 'none')
+  return 40 + (note.preview || note.isLocked ? 30 : 0) + (extra ? 24 : 0)
+}
+
 // Fenwick tree of row heights, excluding grid gaps. Build once per result set.
 // Point measurements, offsets and locating a pixel each take O(log n).
 class RowOffsets {
   readonly indices = new Map<NoteId, number>()
   private readonly tree: Float64Array
   private readonly heights: Float64Array
-  gap = 6
-  padding = 0
+  readonly measured = new Map<NoteId, Measurement>()
+  readonly changed = new Set<NoteId>()
+  private readonly notes: NoteListItem[]
+  gap: number
+  padding: number
 
-  constructor(notes: NoteListItem[]) {
+  constructor(notes: NoteListItem[], geometry: Geometry, presentationKey?: string) {
+    this.notes = notes
+    this.gap = geometry.gap
+    this.padding = geometry.padding
     this.tree = new Float64Array(notes.length + 1)
     this.heights = new Float64Array(notes.length)
     notes.forEach((note, index) => {
       this.indices.set(note.id, index)
-      const extra = note.tags?.length || note.propertyMarkers?.length ||
-        (note.propertyStatus && note.propertyStatus !== 'none')
-      const estimate = 40 + (note.preview || note.isLocked ? 30 : 0) + (extra ? 24 : 0)
-      this.heights[index] = estimate
+      const known = geometry.rows.get(note.id)
+      if (known && geometry.presentationKey === presentationKey && sameHeight(note, known.note)) {
+        this.measured.set(note.id, known)
+        this.heights[index] = known.height
+      } else {
+        if (known) this.changed.add(note.id)
+        this.heights[index] = estimateHeight(note)
+      }
       const i = index + 1
-      this.tree[i] += estimate
+      this.tree[i] += this.heights[index]
       const parent = i + (i & -i)
       if (parent < this.tree.length) this.tree[parent] += this.tree[i]
     })
   }
 
   measure(index: number, height: number) {
-    if (!height || this.heights[index] === height) return false
+    const note = this.notes[index]
+    if (!note || !height) return false
+    this.measured.set(note.id, { note, height })
+    return this.setHeight(index, height)
+  }
+
+  invalidate() {
+    for (const [id, { note }] of this.measured) {
+      this.setHeight(this.indices.get(id)!, estimateHeight(note))
+    }
+    this.measured.clear()
+  }
+
+  private setHeight(index: number, height: number) {
+    if (this.heights[index] === height) return false
     const delta = height - this.heights[index]
     this.heights[index] = height
     for (let i = index + 1; i < this.tree.length; i += i & -i) this.tree[i] += delta
@@ -71,6 +113,15 @@ class RowOffsets {
     }
     return index
   }
+}
+
+// A changed card can have exactly the same height, in which case a live
+// ResizeObserver won't report it again. Read only those mounted cards.
+function measureMounted(list: HTMLUListElement, layout: RowOffsets, changed?: Set<NoteId>) {
+  list.querySelectorAll<HTMLElement>('li[data-row-index]').forEach(row => {
+    if (changed && !changed.has(row.dataset.rowId as NoteId)) return
+    layout.measure(Number(row.dataset.rowIndex), row.getBoundingClientRect().height)
+  })
 }
 
 type Anchor = { id: NoteId; delta: number; top: number; selected: NoteId | null }
@@ -100,9 +151,11 @@ const Item = memo(function Item({ note, index, count, active, observe, navigate,
 })
 
 export function VirtualNoteRows({
-  listRef, notes, activeNoteId, viewKey, isSearchPending, renderRow,
+  listRef, notes, activeNoteId, viewKey, presentationKey, isSearchPending, renderRow,
 }: Props) {
-  const layout = useMemo(() => new RowOffsets(notes), [notes])
+  const [geometry] = useState<Geometry>(() => ({ rows: new Map(), gap: 6, padding: 0 }))
+  const layout = useMemo(() => new RowOffsets(notes, geometry, presentationKey), [notes, geometry, presentationKey])
+  const populated = notes.length > 0
   const virtual = notes.length > THRESHOLD
   const [range, setRange] = useState({ begin: 0, end: OVERSCAN + 6 })
   const [held, setHeld] = useState<NoteId[]>([])
@@ -114,17 +167,19 @@ export function VirtualNoteRows({
   const correction = useRef<{ layout: RowOffsets; from: number; top: number; atEnd: boolean } | null>(null)
 
   const viewport = useRef(0)
-  const view = useRef({ activeNoteId, isSearchPending, viewKey })
   useLayoutEffect(() => {
-    // Keep subscriptions alive across selection and pending-search updates.
-    view.current = { activeNoteId, isSearchPending, viewKey }
-  }, [activeNoteId, isSearchPending, viewKey])
+    // Only publish committed measurements. A filtered, deleted or newly
+    // locked row must not keep an obsolete card in the cache.
+    geometry.rows = layout.measured
+    geometry.presentationKey = presentationKey
+    const list = listRef.current ?? parent.current
+    if (list && layout.changed.size) measureMounted(list, layout, layout.changed)
+  }, [geometry, layout, listRef, presentationKey])
 
   const sync = useCallback((top: number, force = false) => {
     const height = viewport.current
     if (!height || !notes.length) return
     const first = layout.at(top)
-    const { activeNoteId, isSearchPending, viewKey } = view.current
     if (!isSearchPending) {
       const cache = anchors.current
       cache.delete(viewKey)
@@ -140,7 +195,7 @@ export function VirtualNoteRows({
       }
       return { begin: Math.max(0, first - OVERSCAN), end: Math.min(notes.length, end + OVERSCAN) }
     })
-  }, [layout, notes, virtual])
+  }, [activeNoteId, isSearchPending, layout, notes, viewKey, virtual])
 
   const observe = useCallback((row: HTMLLIElement | null) => {
     if (!row) return
@@ -150,16 +205,75 @@ export function VirtualNoteRows({
     return () => observer.current?.unobserve(row)
   }, [])
 
+  // The subscription follows the scrollport, while callbacks always see
+  // the latest committed order, dimensions and search/selection state.
+  const measure = useCallback((list: HTMLUListElement, entries: ResizeObserverEntry[], fontsChanged = false) => {
+    viewport.current = list.clientHeight
+    if (!viewport.current) {
+      // A hidden mobile tab has zero-sized rows. Restore its anchor on return.
+      previous.current = null
+      return
+    }
+    const from = list.scrollTop
+    const pending = correction.current
+    const top = pending?.layout === layout && pending.from === from ? pending.top : from
+    const first = layout.at(top)
+    const before = layout.top(first)
+    const atEnd = top > 0 && top + viewport.current >= layout.top(notes.length) - layout.gap - 1
+    let geometryChanged = false
+    const container = entries.find(entry => entry.target === list)
+    if (container || entries.length === 0) {
+      const style = getComputedStyle(list)
+      const gap = parseFloat(style.rowGap) || 0
+      const padding = parseFloat(style.paddingTop) || 0
+      const width = container?.contentRect?.width || container?.borderBoxSize?.[0]?.inlineSize || geometry.width
+      const typography = JSON.stringify([
+        style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing,
+        style.getPropertyValue('--sn-type-item'), style.getPropertyValue('--sn-type-secondary'),
+        document.documentElement.dataset.theme, window.innerWidth < 960,
+      ])
+      const invalidate = fontsChanged || (geometry.width !== undefined && width !== geometry.width) ||
+        (geometry.typography !== undefined && typography !== geometry.typography)
+      geometryChanged = invalidate || gap !== layout.gap || padding !== layout.padding
+      geometry.width = width
+      geometry.typography = typography
+      geometry.gap = layout.gap = gap
+      geometry.padding = layout.padding = padding
+      if (invalidate) {
+        layout.invalidate()
+        measureMounted(list, layout)
+      }
+    }
+    let changed = geometryChanged
+    for (const { target, borderBoxSize } of entries) {
+      if (target.parentElement !== list) continue
+      const index = Number((target as HTMLElement).dataset.rowIndex)
+      const height = borderBoxSize?.[0]?.blockSize || target.getBoundingClientRect().height
+      if (layout.measure(index, height)) changed = true
+    }
+    const next = top === 0 ? 0 : Math.max(0, top + layout.top(first) - before)
+    const adjust = changed && (atEnd || next !== from)
+    if (changed) correction.current = adjust ? { layout, from, top: next, atEnd } : null
+    // Don't replace a saved mobile position before the newly visible list restores it.
+    if (previous.current) sync(next, adjust || geometryChanged)
+    else setRange(old => ({ ...old }))
+  }, [geometry, layout, notes.length, sync])
+
+  const callbacks = useRef({ sync, measure })
+  useLayoutEffect(() => {
+    callbacks.current = { sync, measure }
+  }, [sync, measure])
+
   useLayoutEffect(() => {
     const list = listRef.current ?? parent.current
-    if (!list) return
+    if (!list || !populated) return
     let idle: number | undefined
     const finishScroll = () => {
       list.removeAttribute('data-scrolling')
       idle = undefined
     }
     const scroll = () => {
-      sync(list.scrollTop)
+      callbacks.current.sync(list.scrollTop)
       if (!virtual || !viewport.current) return
       // Programmatic scrolling may emit scrollend after every single frame.
       if (idle === undefined) list.setAttribute('data-scrolling', '')
@@ -182,46 +296,13 @@ export function VirtualNoteRows({
       list.addEventListener('focusout', hold)
     }
     list.addEventListener('scroll', scroll, { passive: true })
+    const styles = new MutationObserver(() => callbacks.current.measure(list, []))
+    styles.observe(list, { attributeFilter: ['class', 'style'] })
+    styles.observe(document.documentElement, { attributeFilter: ['data-theme', 'class', 'style'] })
+    const loaded = () => callbacks.current.measure(list, [], true)
+    document.fonts?.addEventListener?.('loadingdone', loaded)
     if (typeof ResizeObserver !== 'undefined') {
-      const resize = new ResizeObserver(entries => {
-        viewport.current = list.clientHeight
-        if (!viewport.current) {
-          // A hidden mobile tab has zero-sized rows. Restore its anchor on return.
-          previous.current = null
-          return
-        }
-        const from = list.scrollTop
-        const pending = correction.current
-        const top = pending?.layout === layout && pending.from === from ? pending.top : from
-        const first = layout.at(top)
-        const before = layout.top(first)
-        const atEnd = top > 0 && top + viewport.current >= layout.top(notes.length) - layout.gap - 1
-        let changed = false
-        let spacingChanged = false
-        for (const { target, borderBoxSize } of entries) {
-          if (target === list) {
-            const style = getComputedStyle(list)
-            const gap = parseFloat(style.rowGap) || 0
-            const padding = parseFloat(style.paddingTop) || 0
-            spacingChanged = gap !== layout.gap || padding !== layout.padding
-            changed ||= spacingChanged
-            layout.gap = gap
-            layout.padding = padding
-          } else if (target.parentElement === list) {
-            const index = Number((target as HTMLElement).dataset.rowIndex)
-            const height = borderBoxSize?.[0]?.blockSize || target.getBoundingClientRect().height
-            if (layout.measure(index, height)) changed = true
-          }
-        }
-        const next = top === 0 ? 0 : Math.max(0, top + layout.top(first) - before)
-        // The grid already laid out the mounted rows at their measured size.
-        // A measurement inside the window cannot change either omitted sum.
-        const adjust = changed && (atEnd || next !== from)
-        if (changed) correction.current = adjust ? { layout, from, top: next, atEnd } : null
-        // Don't replace a saved mobile position before the newly visible list restores it.
-        if (previous.current) sync(next, adjust || spacingChanged)
-        else setRange(old => ({ ...old }))
-      })
+      const resize = new ResizeObserver(entries => callbacks.current.measure(list, entries))
       observer.current = resize
       resize.observe(list)
       list.querySelectorAll('li[data-row-index]').forEach(row => resize.observe(row))
@@ -234,11 +315,13 @@ export function VirtualNoteRows({
       observer.current?.disconnect()
       observer.current = null
       mutations.disconnect()
+      styles.disconnect()
+      document.fonts?.removeEventListener?.('loadingdone', loaded)
       list.removeEventListener('focusin', hold)
       list.removeEventListener('focusout', hold)
       list.removeEventListener('scroll', scroll)
     }
-  }, [layout, listRef, notes.length, sync, virtual])
+  }, [listRef, populated, virtual])
 
   useLayoutEffect(() => {
     const last = previous.current
@@ -263,7 +346,8 @@ export function VirtualNoteRows({
     const index = target ? layout.indices.get(target) : undefined
     if (!isSearchPending && reset) {
       const first = saved && layout.indices.get(saved.id)
-      list.scrollTop = first !== undefined ? layout.top(first) + saved!.delta : saved?.top ?? 0
+      const restored = first !== undefined ? layout.top(first) + saved!.delta : saved?.top ?? 0
+      if (restored !== list.scrollTop) list.scrollTop = restored
     }
     const selectedBefore = last?.key === viewKey ? last.selected : saved?.selected
     if (index !== undefined && (jump || (!isSearchPending && selectedBefore !== activeNoteId))) {
