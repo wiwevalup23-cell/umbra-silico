@@ -1,0 +1,598 @@
+{
+  "source": "20b368b",
+  "method": "Final result for each whole file. Repeated files must have exactly the same test names and order. Default timeouts.",
+  "uniqueFiles": 95,
+  "uniquePassed": 816,
+  "skipped": 0,
+  "groups": [
+    {
+      "run": "part1",
+      "files": {
+        "backup.test.ts": {
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-1-pwa.test.ts": {
+          "passed": 1,
+          "failed": 2,
+          "skipped": 0
+        },
+        "anchored-menu.test.ts": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "block-layout.test.ts": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "chat-view-model.test.tsx": {
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0
+        },
+        "editor-rich-text.test.ts": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "live-query-lifecycle.test.ts": {
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p5-lock-images-ux.test.tsx": {
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0
+        },
+        "reading-measure.test.ts": {
+          "passed": 16,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage11-note-locales.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage9-concurrency.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "telegram-import.test.ts": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 76.0,
+      "minAvailableMiB": 4428,
+      "coolingPauses": 0,
+      "wallSeconds": 170
+    },
+    {
+      "run": "part2",
+      "files": {
+        "lock-recovery-key.integration.test.tsx": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-startup-editor.test.tsx": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage7-dexie.test.ts": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage9-privacy.test.ts": {
+          "passed": 24,
+          "failed": 0,
+          "skipped": 0
+        },
+        "desktop-quick-fixes.test.tsx": {
+          "passed": 19,
+          "failed": 0,
+          "skipped": 0
+        },
+        "i18n.test.ts": {
+          "passed": 16,
+          "failed": 0,
+          "skipped": 0
+        },
+        "live-query-strict-mode.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "local-images-store.contract.test.ts": {
+          "passed": 14,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p0-ux.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-neon.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage6-sqlite.test.ts": {
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        "tauri-packaging-readiness.test.ts": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 80.0,
+      "minAvailableMiB": 4546,
+      "coolingPauses": 8,
+      "wallSeconds": 157
+    },
+    {
+      "run": "part3",
+      "files": {
+        "stage1-core.test.ts": {
+          "passed": 54,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-list-change.test.ts": {
+          "passed": 18,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage6-dexie.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "architecture.test.ts": {
+          "passed": 17,
+          "failed": 0,
+          "skipped": 0
+        },
+        "block-handle-drag.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "contracts.test.ts": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "editor-autosave.test.ts": {
+          "passed": 26,
+          "failed": 0,
+          "skipped": 0
+        },
+        "image-block.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "lock-modal-guidance.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "math-position.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-startup.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-workspace-roots.test.tsx": {
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage3-list.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 79.0,
+      "minAvailableMiB": 4568,
+      "coolingPauses": 3,
+      "wallSeconds": 164
+    },
+    {
+      "run": "part4",
+      "files": {
+        "p3-images-ux.test.tsx": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-1-neon.test.tsx": {
+          "passed": 1,
+          "failed": 12,
+          "skipped": 0
+        },
+        "stage7-sqlite.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "automation-gateway.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "block-handle-position.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "block-handle.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "editor-save-payload.test.ts": {
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0
+        },
+        "image-url-cache.test.ts": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "local-notes-store.contract.test.ts": {
+          "passed": 43,
+          "failed": 0,
+          "skipped": 0
+        },
+        "phase-13-verification.test.ts": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "pwa-readiness.test.ts": {
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage2-recovery.test.ts": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage4-dexie.test.ts": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "viewmodel.test.tsx": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 75.0,
+      "minAvailableMiB": 4470,
+      "coolingPauses": 0,
+      "wallSeconds": 163
+    },
+    {
+      "run": "part5",
+      "files": {
+        "editor-audit-regressions.test.tsx": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "note-repository.test.ts": {
+          "passed": 33,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage7-exchange.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "document-style-sanitization.test.ts": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "focused-ux.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p1a-ux.test.tsx": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p1b-ux.test.tsx": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p2-ux.test.tsx": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-virtual.test.tsx": {
+          "passed": 18,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage15-position.test.tsx": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage2-factory.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage4-sqlite.test.ts": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "status-marker-system.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "use-image-source.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 79.0,
+      "minAvailableMiB": 4634,
+      "coolingPauses": 2,
+      "wallSeconds": 153
+    },
+    {
+      "run": "part6",
+      "files": {
+        "crypto-service.test.ts": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "desktop-stage2.test.tsx": {
+          "passed": 13,
+          "failed": 0,
+          "skipped": 0
+        },
+        "image-repository.test.ts": {
+          "passed": 14,
+          "failed": 0,
+          "skipped": 0
+        },
+        "note-search.test.ts": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "ui-shell.test.tsx": {
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0
+        },
+        "chat-log.test.ts": {
+          "passed": 13,
+          "failed": 0,
+          "skipped": 0
+        },
+        "document-text.test.ts": {
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "editor-blocks.test.ts": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "note-history.test.ts": {
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0
+        },
+        "p4-gallery-ux.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage10-startup-loading.test.tsx": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage4-batches.test.ts": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage5-history.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage7-pages.test.ts": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "surface-ladder.test.ts": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 65.0,
+      "minAvailableMiB": 4533,
+      "coolingPauses": 0,
+      "wallSeconds": 152
+    },
+    {
+      "run": "part7",
+      "files": {
+        "editor-incoming-document.test.tsx": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "recovery-key.test.ts": {
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-neon.test.ts": {
+          "passed": 0,
+          "failed": 0,
+          "skipped": 3
+        },
+        "stage3-subscriptions.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage7-chat-feed.test.tsx": {
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage9-interface.test.tsx": {
+          "passed": 8,
+          "failed": 1,
+          "skipped": 0
+        },
+        "chat-ui.test.tsx": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "custom-background.test.tsx": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "document-fonts.test.ts": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "editor-toolbar-state.test.tsx": {
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0
+        },
+        "page-layout.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-neon.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "supabase-remote-gateway.test.ts": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "sync-engine.test.ts": {
+          "passed": 23,
+          "failed": 0,
+          "skipped": 0
+        },
+        "theme-tokens.test.ts": {
+          "passed": 28,
+          "failed": 0,
+          "skipped": 0
+        },
+        "umbra-icon-system.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 66.0,
+      "minAvailableMiB": 4710,
+      "coolingPauses": 0,
+      "wallSeconds": 236
+    },
+    {
+      "run": "retry1",
+      "files": {
+        "stage1-1-neon.test.tsx": {
+          "passed": 13,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-1-pwa.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-neon.test.ts": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage9-interface.test.tsx": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        },
+        "stage1-neon.test.tsx": {
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "peakCelsius": 73.0,
+      "minAvailableMiB": 4457,
+      "coolingPauses": 0,
+      "wallSeconds": 36
+    }
+  ],
+  "singleRun": {
+    "command": "npm run test:run -- --maxWorkers=2",
+    "files": 95,
+    "passed": 816,
+    "failed": 0,
+    "skipped": 0,
+    "durationSec": 510.88,
+    "peakCelsius": 82,
+    "minAvailableMiB": 3958,
+    "coolingPauses": 118,
+    "exitCode": 0
+  }
+}
