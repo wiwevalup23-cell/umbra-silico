@@ -1949,6 +1949,17 @@ button {
   overscroll-behavior: contain;
 }
 
+/* An open table can reserve the active cell, including on bottom-sheet layouts. */
+#sn-editor-table-settings.sn-editor-tools-menu--cell {
+  top: var(--sn-cell-menu-top) !important;
+  bottom: auto !important;
+}
+
+#sn-editor-table-settings .sn-editor-menu-button__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Says why every command below is greyed out, instead of leaving the reader
    to guess that the caret has to be inside a table. */
 .sn-editor-tools-menu__empty {
@@ -4311,28 +4322,27 @@ button {
   padding: 0;
 }
 
-.sn-image-block--align-left {
+.sn-image-block--align-left :is(.sn-image-block__frame, .sn-image-block__caption) {
   margin-right: auto;
 }
 
-.sn-image-block--align-center {
+.sn-image-block--align-center :is(.sn-image-block__frame, .sn-image-block__caption) {
   margin-inline: auto;
 }
 
-.sn-image-block--align-right {
+.sn-image-block--align-right :is(.sn-image-block__frame, .sn-image-block__caption) {
   margin-left: auto;
-}
-
-.sn-image-block--align-full {
-  width: 100%;
 }
 
 .sn-image-block__frame {
   position: relative;
-  overflow: hidden;
   border: 1px solid var(--sn-border);
   border-radius: var(--sn-radius-md);
   background: var(--sn-surface-muted);
+}
+
+.sn-image-block__frame > :is(img, .sn-image-block__placeholder, .sn-image-block__error) {
+  border-radius: inherit;
 }
 
 .sn-image-block__img {
@@ -4406,11 +4416,15 @@ button {
   opacity: 0.7;
 }
 
+/* Keep touch targets in the document column even for a 10% image. */
 .sn-image-block__toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto 10px;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--sn-border);
@@ -4477,13 +4491,13 @@ button {
 }
 
 .sn-image-block__resize-handle--left {
-  left: 4px;
-  transform: translateY(-50%);
+  left: 0;
+  transform: translate(-50%, -50%);
 }
 
 .sn-image-block__resize-handle--right {
-  right: 4px;
-  transform: translateY(-50%);
+  right: 0;
+  transform: translate(50%, -50%);
 }
 
 .sn-image-block--selected .sn-image-block__frame {
@@ -6376,6 +6390,7 @@ textarea.sn-editor-title-input:focus-visible {
   .sn-editor-notice,
   .sn-block-handle,
   .sn-image-block__toolbar,
+  .sn-image-block__resize-handle,
   .column-resize-handle,
   .ProseMirror-gapcursor {
     display: none !important;
@@ -6480,12 +6495,25 @@ textarea.sn-editor-title-input:focus-visible {
    A toast: the raised surface with the menu shadow, the body voice, its
    actions as compact tools and a drawn close glyph. Narrow enough that it no
    longer covers the library's "Корзина" row. */
-.sn-operation-receipt {
+.sn-operation-stack {
   position: fixed;
   z-index: 210;
   bottom: var(--sn-space-6);
   left: 50%;
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  gap: var(--sn-space-2);
+}
+
+.sn-operation-stack:empty,
+.sn-app-shell:has(dialog[open]) .sn-operation-stack {
+  display: none;
+}
+
+.sn-operation-receipt {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

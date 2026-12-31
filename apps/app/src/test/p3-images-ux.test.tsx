@@ -165,6 +165,29 @@ describe('image insertion UX', () => {
     expect(image?.src).toContain('blob:p3-test-url')
   })
 
+  it('keeps all five controls outside the resizable image and preserves selection on alignment', async () => {
+    const { container } = await renderEditor({
+      onImportImage: async () => ({ imageId: 'image_narrow', width: 192, height: 192 }),
+      resolver: makeResolver(),
+    })
+    await act(async () => {
+      firePaste(container.querySelector('[role="textbox"]')!, [
+        new File([new Uint8Array(8)], 'icon.png', { type: 'image/png' }),
+      ])
+    })
+    const figure = container.querySelector('figure[data-image-id="image_narrow"]')!
+    const menu = figure.querySelector(':scope > .sn-image-block__toolbar')!
+    expect(menu.querySelectorAll('button')).toHaveLength(5)
+    expect(figure.querySelector('.sn-image-block__frame')!.contains(menu)).toBe(false)
+    for (const [index, align] of ['left', 'center', 'right', 'full'].entries()) {
+      await act(async () => menu.querySelectorAll('button')[index].click())
+      expect(figure.classList.contains('sn-image-block--align-' + align)).toBe(true)
+      expect(menu.querySelectorAll('button')[index].getAttribute('aria-pressed')).toBe('true')
+      expect(figure.querySelectorAll('.sn-image-block__resize-handle')).toHaveLength(align === 'full' ? 0 : 2)
+      expect(document.querySelector('.sn-image-lightbox')).toBeNull()
+    }
+  })
+
   it('surfaces import failures in the editor notice and dismisses them', async () => {
     const onImportImage = vi.fn(async () => {
       throw new Error('Image is too large: limit exceeded.')

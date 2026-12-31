@@ -37,6 +37,9 @@ export function useNoteLocation() {
   }
   return {
     receipt, error, busy,
+    // A newer operation may have replaced this one while the DB was busy.
+    dismissForNote: (id: NoteId) => setReceipt(current =>
+      current?.noteId === id ? null : current),
     dismiss: () => { setReceipt(null); setError(false) },
     move: (noteId: NoteId, destination: FolderId | null) => run(async () => {
       const note = await repository.getNote(noteId)

@@ -199,3 +199,22 @@ it.each(['Выноска', 'Раскрывающийся блок', 'Марки�
     expect(editor.getJSON().content?.[0].type).toBe(label === 'Выноска' ? 'callout' : label === 'Раскрывающийся блок' ? 'details' : 'bulletList')
   },
 )
+
+it.each(['restoreNote', 'purgeNote'] as const)('dismisses only the matching trash receipt after %s', async method => {
+  const h = await locationHarness()
+  const other = await h.repository.createNote({ title: 'Other' })
+  await act(async () => { await h.model.trash(h.noteId) })
+  await act(async () => { await h.model.trash(other) })
+  await act(async () => {
+    await h.repository[method](h.noteId)
+    h.model.dismissForNote(h.noteId)
+  })
+  expect(h.model.receipt?.noteId).toBe(other)
+  await act(async () => { expect(await h.model.undo()).toBe(true) })
+  await act(async () => { await h.model.trash(other) })
+  await act(async () => {
+    await h.repository[method](other)
+    h.model.dismissForNote(other)
+  })
+  expect(h.model.receipt).toBeNull()
+})

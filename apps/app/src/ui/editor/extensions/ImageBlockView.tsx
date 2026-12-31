@@ -176,7 +176,7 @@ export function ImageBlockView({
   }
 
   const effectiveWidthPct = dragWidthPct ?? widthPct
-  const figureStyle: CSSProperties = {
+  const mediaStyle: CSSProperties = {
     width: align === 'full' ? '100%' : `${effectiveWidthPct}%`,
   }
   const ratioStyle: CSSProperties =
@@ -197,9 +197,41 @@ export function ImageBlockView({
         .filter(Boolean)
         .join(' ')}
       data-image-id={attrs.imageId}
-      style={figureStyle}
     >
-      <div className="sn-image-block__frame" ref={frameRef}>
+      {selected && isEditable ? (
+        <div className="sn-image-block__toolbar" role="group" aria-label={t('image.options')}>
+          {alignOptions.map((option) => (
+            <button
+              aria-label={t(option.labelKey)}
+              aria-pressed={align === option.align}
+              data-active={align === option.align}
+              key={option.align}
+              onClick={() => updateAttributes({ align: option.align })}
+              title={t(option.labelKey)}
+              type="button"
+            >
+              {option.align === 'full' ? (
+                <UiIcon name="focus" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`sn-image-block__align-glyph sn-image-block__align-glyph--${option.align}`}
+                />
+              )}
+            </button>
+          ))}
+          <button
+            aria-label={t('image.delete')}
+            onClick={() => deleteNode()}
+            title={t('image.delete')}
+            type="button"
+          >
+            <UiIcon name="trash" />
+          </button>
+        </div>
+      ) : null}
+
+      <div className="sn-image-block__frame" ref={frameRef} style={mediaStyle}>
         {resolveState.status === 'ready' ? (
           <img
             alt={altText}
@@ -223,38 +255,6 @@ export function ImageBlockView({
           </div>
         )}
 
-        {selected && isEditable ? (
-          <div className="sn-image-block__toolbar" aria-label={t('image.options')}>
-            {alignOptions.map((option) => (
-              <button
-                aria-label={t(option.labelKey)}
-                data-active={align === option.align}
-                key={option.align}
-                onClick={() => updateAttributes({ align: option.align })}
-                title={t(option.labelKey)}
-                type="button"
-              >
-                {option.align === 'full' ? (
-                  <UiIcon name="focus" />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className={`sn-image-block__align-glyph sn-image-block__align-glyph--${option.align}`}
-                  />
-                )}
-              </button>
-            ))}
-            <button
-              aria-label={t('image.delete')}
-              onClick={() => deleteNode()}
-              title={t('image.delete')}
-              type="button"
-            >
-              <UiIcon name="trash" />
-            </button>
-          </div>
-        ) : null}
-
         {selected && isEditable && align !== 'full' ? (
           <>
             <span
@@ -275,6 +275,7 @@ export function ImageBlockView({
         <input
           aria-label={t('image.caption')}
           className="sn-image-block__caption"
+          style={mediaStyle}
           onBlur={commitCaption}
           onChange={(event) => setCaptionDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -288,7 +289,7 @@ export function ImageBlockView({
           value={captionDraft}
         />
       ) : attrs.caption ? (
-        <figcaption className="sn-image-block__caption sn-image-block__caption--static">
+        <figcaption className="sn-image-block__caption sn-image-block__caption--static" style={mediaStyle}>
           {attrs.caption}
         </figcaption>
       ) : null}

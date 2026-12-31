@@ -447,11 +447,12 @@ export function AppWorkspace() {
   const handleRestoreNote = useCallback(
     async (noteId: NoteId) => {
       await trashViewModel.restoreNote(noteId)
+      noteLocation.dismissForNote(noteId)
       setLibraryMode('notes')
       setIsHomeView(false)
       notesViewModel.selectNote(noteId)
     },
-    [notesViewModel, trashViewModel],
+    [noteLocation, notesViewModel, trashViewModel],
   )
 
   return (
@@ -568,7 +569,7 @@ export function AppWorkspace() {
                   onBack={() => setLibraryMode('notes')}
                   onCollapse={isNarrow ? undefined : layout.collapseLibrary}
                   onPurge={(noteId) => {
-                    void trashViewModel.purgeNote(noteId)
+                    void trashViewModel.purgeNote(noteId).then(() => noteLocation.dismissForNote(noteId))
                   }}
                   onRestore={(noteId) => {
                     void handleRestoreNote(noteId)
@@ -755,52 +756,54 @@ export function AppWorkspace() {
         ) : null}
       </div>
 
-      {noteLocation.receipt || noteLocation.error ? (
-        <div className="sn-operation-receipt">
-          <span role={noteLocation.error ? 'alert' : 'status'}>
-            {noteLocation.error ? t('move.failed') : noteLocation.receipt?.kind === 'trash'
-              ? t('move.trashed')
-              : t('move.completed', { folder: findFolderPath(foldersViewModel.folderTree, noteLocation.receipt?.destination ?? null)?.join(' / ') ?? t('library.unfiled') })}
-          </span>
-          {noteLocation.receipt ? <>
-            <button className="sn-tool" type="button" disabled={noteLocation.busy} onClick={() => {
-              const receipt = noteLocation.receipt
-              void noteLocation.undo().then((success) => {
-                if (success && receipt?.kind === 'trash') handleSelectNote(receipt.noteId)
-              })
-            }}>{t('editor.undo')}</button>
-            <button className="sn-tool" type="button" disabled={noteLocation.busy} onClick={() => {
-              layout.expandLibrary()
-              setSearchQuery('')
-              if (noteLocation.receipt?.kind === 'trash') handleOpenTrash()
-              else handleSelectFolder(noteLocation.receipt?.destination ?? null)
-            }}>{t(noteLocation.receipt.kind === 'trash' ? 'switcher.openTrash' : 'move.openFolder')}</button>
-          </> : null}
-          <button
-            aria-label={t('action.close')}
-            className="sn-tool sn-operation-receipt__close"
-            disabled={noteLocation.busy}
-            onClick={noteLocation.dismiss}
-            type="button"
-          >
-            <UiIcon className="sn-icon sn-icon--16" name="close" />
-          </button>
-        </div>
-      ) : null}
+      <div className="sn-operation-stack">
+        {noteLocation.receipt || noteLocation.error ? (
+          <div className="sn-operation-receipt">
+            <span role={noteLocation.error ? 'alert' : 'status'}>
+              {noteLocation.error ? t('move.failed') : noteLocation.receipt?.kind === 'trash'
+                ? t('move.trashed')
+                : t('move.completed', { folder: findFolderPath(foldersViewModel.folderTree, noteLocation.receipt?.destination ?? null)?.join(' / ') ?? t('library.unfiled') })}
+            </span>
+            {noteLocation.receipt ? <>
+              <button className="sn-tool" type="button" disabled={noteLocation.busy} onClick={() => {
+                const receipt = noteLocation.receipt
+                void noteLocation.undo().then((success) => {
+                  if (success && receipt?.kind === 'trash') handleSelectNote(receipt.noteId)
+                })
+              }}>{t('editor.undo')}</button>
+              <button className="sn-tool" type="button" disabled={noteLocation.busy} onClick={() => {
+                layout.expandLibrary()
+                setSearchQuery('')
+                if (noteLocation.receipt?.kind === 'trash') handleOpenTrash()
+                else handleSelectFolder(noteLocation.receipt?.destination ?? null)
+              }}>{t(noteLocation.receipt.kind === 'trash' ? 'switcher.openTrash' : 'move.openFolder')}</button>
+            </> : null}
+            <button
+              aria-label={t('action.close')}
+              className="sn-tool sn-operation-receipt__close"
+              disabled={noteLocation.busy}
+              onClick={noteLocation.dismiss}
+              type="button"
+            >
+              <UiIcon className="sn-icon sn-icon--16" name="close" />
+            </button>
+          </div>
+        ) : null}
 
-      {saveFailureNotice ? (
-        <div className="sn-operation-receipt">
-          <span role="alert">{saveFailureNotice}</span>
-          <button
-            aria-label={t('action.close')}
-            className="sn-tool sn-operation-receipt__close"
-            onClick={() => setSaveFailureNotice(null)}
-            type="button"
-          >
-            <UiIcon className="sn-icon sn-icon--16" name="close" />
-          </button>
-        </div>
-      ) : null}
+        {saveFailureNotice ? (
+          <div className="sn-operation-receipt">
+            <span role="alert">{saveFailureNotice}</span>
+            <button
+              aria-label={t('action.close')}
+              className="sn-tool sn-operation-receipt__close"
+              onClick={() => setSaveFailureNotice(null)}
+              type="button"
+            >
+              <UiIcon className="sn-icon sn-icon--16" name="close" />
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <WorkspaceDialogs
         activeNote={activeNote}

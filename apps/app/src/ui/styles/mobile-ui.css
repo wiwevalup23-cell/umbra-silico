@@ -1365,3 +1365,100 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media screen and (max-width: 959px) {
+  .sn-operation-stack {
+    bottom: calc(var(--sn-tabbar-height) + 8px);
+    max-height: calc(100dvh - var(--sn-tabbar-height) - var(--sn-topbar-height) - 16px);
+    overflow-y: auto;
+  }
+
+  .sn-settings-tabs.sn-seg {
+    height: auto;
+    flex-shrink: 0;
+    margin-inline: clamp(8px, 3vw, 18px);
+  }
+
+  .sn-editor-toolbar-hint { display: none; }
+
+  .sn-editor-toolbar {
+    /* Keep a clear gutter for the last tool at the scroll limit. */
+    padding-right: 26px !important;
+    scroll-padding-right: 26px;
+    mask-image: linear-gradient(to left, transparent, black 22px);
+  }
+
+  .sn-editor-paper-sheet {
+    --sn-page-effective-side-margin: min(var(--sn-page-side-margin, 64px), clamp(20px, 7vw, 44px));
+  }
+
+  .sn-tiptap-prosemirror {
+    padding-block: min(24px, var(--sn-page-header-offset, 56px))
+      min(32px, var(--sn-page-footer-offset, 88px)) !important;
+  }
+}
+
+/* On short screens the folder tree and the cards scroll side by side.
+   The trash view has its own header and does not have a folder tree. */
+@media screen and (min-width: 540px) and (max-width: 959px) and (max-height: 500px) {
+  :root {
+    --sn-mobile-header-base: 46px;
+    --sn-mobile-tabbar-base: 52px;
+  }
+
+  .sn-note-list-shell:has(> .sn-folder-tree) {
+    display: grid;
+    grid-template-columns: minmax(205px, 34%) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-auto-flow: column;
+  }
+
+  .sn-note-list-shell > .sn-panel-heading {
+    min-height: 38px !important;
+    padding: 5px 12px !important;
+  }
+
+  .sn-note-list-shell > .sn-search-field {
+    grid-area: 2 / 1;
+    min-height: 36px !important;
+    margin: 2px 8px 4px !important;
+  }
+
+  .sn-note-list-shell > .sn-folder-tree {
+    grid-area: 3 / 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .sn-note-list-shell > .sn-library-footer {
+    grid-area: 4 / 1;
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .sn-note-list-shell:has(> .sn-folder-tree) > :is(.sn-note-list, .sn-empty-list) {
+    grid-area: 1 / 2 / -1 / 3;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .sn-note-list-shell:has(> .sn-search-status) > :is(.sn-note-list, .sn-empty-list) {
+    grid-row-start: 2;
+  }
+
+  .sn-note-list-shell > .sn-search-status { grid-area: 1 / 2; }
+  .sn-note-list-shell > .sn-search-context { grid-area: 2 / 2; }
+  .sn-note-list-shell:has(> .sn-search-context) > :is(.sn-note-list, .sn-empty-list) {
+    grid-row-start: 3;
+  }
+
+  .sn-editor-paper-sheet > .sn-editor-topbar { padding: 4px 12px !important; }
+  .sn-editor-title-row {
+    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    grid-template-areas: 'title status actions' !important;
+  }
+  .sn-editor-status-badges { max-width: 26vw; }
+  .sn-editor-paper-sheet { margin: 0 !important; }
+  .sn-editor-toolbar { min-height: 44px; padding-block: 2px !important; }
+  .sn-tiptap-prosemirror { padding-top: min(12px, var(--sn-page-header-offset, 56px)) !important; }
+}
