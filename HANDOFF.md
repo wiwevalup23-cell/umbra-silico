@@ -1,6 +1,6 @@
 # Umbra Silico · передача проекта
 
-31 декабря 2026. Рабочая ветка `codex/stage9-10-stability-ui`. [Журнал](STATUS.md) · [правила](AGENTS.md) · [итоги стабилизации](papers/stage-9/RESULT.md) · [первая серия UI](papers/stage-10/RESULT.md) · [последние изменения и измерения](papers/stage-10/FOLLOW-UP.md).
+31 декабря 2026. Этапы 11–16, ветка `codex/stage11-16-ui`, база `eb3927d`. [План и критерии](papers/stage-11/PLAN.md) · [Журнал](STATUS.md) · [Исходный аудит](papers/stage-10/UI-AUDIT.md). Контрольные точки после 12 и 14, общая приёмка на 16. Ниже архив предыдущей серии.
 
 ## Приёмка после аудита Неона
 
