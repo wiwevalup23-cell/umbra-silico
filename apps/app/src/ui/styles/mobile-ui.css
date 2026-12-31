@@ -92,6 +92,7 @@
   }
 
   .sn-brand {
+    container: mobile-brand / inline-size;
     min-width: 0;
     max-width: none !important;
     height: var(--sn-mobile-header-base);
@@ -145,9 +146,9 @@
     stroke-width: var(--sn-stroke-20);
   }
 
-  .sn-topbar-actions .sn-icon-button[aria-label="Lock selected note"],
-  .sn-topbar-actions .sn-icon-button[aria-label="Refresh sync"],
-  .sn-topbar-actions .sn-icon-button[aria-label="Toggle focused layout"] {
+  /* Only a single panel is visible on phones. Keep lock, sync and settings
+     reachable regardless of the language used for their accessible names. */
+  .sn-topbar-actions .sn-topbar-focus {
     display: none;
   }
 
@@ -1168,11 +1169,13 @@
   }
 }
 
-@media (max-width: 600px) {
-  .sn-topbar-actions .sn-icon-button[aria-label="Settings"] {
+@container mobile-brand (max-width: 172px) {
+  .sn-brand-copy {
     display: none;
   }
+}
 
+@media (max-width: 600px) {
   .sn-editor-paper-sheet {
     width: 100%;
     max-width: none;

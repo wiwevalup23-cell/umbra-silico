@@ -561,6 +561,7 @@ export function AppWorkspace() {
             ) : null}
             <SquircleButton
               active={layout.isFocusLayout}
+              className="sn-topbar-focus"
               aria-label={t('shell.toggleFocus')}
               legacyIcon="focus"
               onClick={layout.toggleFocus}

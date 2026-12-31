@@ -11,7 +11,9 @@ export function NoteTitleField(props: ComponentProps<'textarea'>) {
     const resize = () => {
       const lineHeight = Number.parseFloat(window.getComputedStyle(field).lineHeight) || 38
       field.style.height = '0px'
-      field.style.height = `${Math.min(Math.max(field.scrollHeight, lineHeight), lineHeight * 2)}px`
+      const height = field.scrollHeight
+      field.style.height = `${Math.min(Math.max(height, lineHeight), lineHeight * 2)}px`
+      field.toggleAttribute('data-truncated', height > Math.ceil(lineHeight * 2))
     }
     resize()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(([entry]) => {

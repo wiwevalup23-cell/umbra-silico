@@ -47,7 +47,25 @@ def phone(browser, url, out, width, height, lang, theme):
             page.keyboard.press('Control+s')
 
         note('Project title ' * 25)
-        assert title.evaluate('n=>n.scrollTop===0 && n.value.length>250')
+        assert title.evaluate("""n=>n.scrollTop===0 && n.value.length>250 &&
+            getComputedStyle(n.parentElement,'::after').content.includes('…')""")
+        title.tap()
+        assert title.evaluate("""n=>document.activeElement===n && n.value.length>250 &&
+            !getComputedStyle(n.parentElement,'::after').content.includes('…')""")
+        title.press('Enter')
+        page.wait_for_function("() => document.activeElement?.matches('.sn-tiptap-prosemirror')")
+        lock = page.get_by_role('button', name='Заблокировать выбранную заметку' if lang == 'ru'
+                                else 'Lock selected note', exact=True)
+        assert lock.evaluate(HIT)
+        assert page.locator('.sn-brand-wordmark').evaluate("n=>!n.offsetWidth || n.scrollWidth<=n.clientWidth")
+        lock.tap()
+        label = page.locator('.sn-note-fingerprint')
+        label.wait_for()
+        assert label.text_content() == 'AES-GCM · ' + (
+            'Шифрование на устройстве' if lang == 'ru' else 'On-device encryption')
+        page.keyboard.press('Escape')
+        label.wait_for(state='detached')
+        body.press('Control+End')
         paper_width = body.bounding_box()['width']
         assert paper_width >= width * .8, paper_width
         if width == 320:
@@ -68,8 +86,27 @@ def phone(browser, url, out, width, height, lang, theme):
               const r=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect()
               return Math.min(Math.abs(r.x+r.width/2-b.left),Math.abs(r.x+r.width/2-b.right))<3
             })""")
+            # Exercise each handle via touch events, including pointer capture
+            # and the final attribute update. No synthetic DOM dispatch.
+            session = context.new_cdp_session(page)
+            frame = page.locator('.sn-image-block__frame')
+            for index, delta in [(1, -28), (0, -14)]:
+                handle = edges.nth(index)
+                handle.scroll_into_view_if_needed()
+                box = handle.bounding_box()
+                assert handle.evaluate(HIT)
+                start = frame.bounding_box()['width']
+                for kind, dx in [('touchStart', 0), ('touchMove', delta), ('touchEnd', None)]:
+                    points = [] if dx is None else [dict(x=box['x']+box['width']/2+dx,
+                                                       y=box['y']+box['height']/2)]
+                    session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
+                page.wait_for_function("(start)=>Math.abs(document.querySelector('.sn-image-block__frame').getBoundingClientRect().width-start)>5",arg=start)
+            session.detach()
+            image_width = frame.bounding_box()['width']
+            page.keyboard.press('Control+s')
             shot('image')
         note('Second')
+        assert title.evaluate("n=>!getComputedStyle(n.parentElement,'::after').content.includes('…')")
         page.set_viewport_size(dict(width=844, height=390))
         tabs.first.tap()
         cards = page.locator('.sn-note-card')
@@ -80,6 +117,17 @@ def phone(browser, url, out, width, height, lang, theme):
         shot('landscape')
         page.set_viewport_size(dict(width=width, height=height))
         tabs.nth(2).tap()
+        page.locator('.sn-inspector-tab').nth(2).tap()
+        page.locator('.sn-inspector-history').tap()
+        history = page.locator('.sn-history-list')
+        history.wait_for()
+        assert history.get_attribute('aria-label') == ('Сохранённые версии' if lang == 'ru' else 'Retained versions')
+        marker = history.locator('[data-current=true] .sn-history-item__kind')
+        assert marker.inner_text().lower().endswith('текущая' if lang == 'ru' else 'current')
+        close = page.locator('.sn-history-dialog__actions button')
+        assert close.inner_text().lower() == ('закрыть' if lang == 'ru' else 'close')
+        shot('history')
+        close.tap()
         page.locator('.sn-inspector .sn-panel-heading__actions button').first.tap()
         group = page.locator('.sn-settings-tabs')
         group.wait_for()
@@ -93,7 +141,7 @@ def phone(browser, url, out, width, height, lang, theme):
         shot('settings')
         page.keyboard.press('Escape')
         tabs.first.tap()
-        for purge in [False, True]:
+        for action in ['undo', 'restore', 'purge']:
             page.locator('.sn-note-card__actions-trigger').first.tap()
             page.locator('.sn-note-card__menu-danger').first.tap()
             toast = page.locator('.sn-operation-receipt')
@@ -104,6 +152,12 @@ def phone(browser, url, out, width, height, lang, theme):
                 tabs.nth(index).tap()
                 assert tabs.nth(index).get_attribute('aria-current') == 'page'
             shot('receipt')
+            if action == 'undo':
+                toast.locator('button').first.tap()
+                toast.wait_for(state='detached')
+                tabs.first.tap()
+                cards.nth(1).wait_for()
+                continue
             toast.locator('button').nth(1).tap()
             trash = page.locator('.sn-trash-row').first
             trash.wait_for()
@@ -111,7 +165,7 @@ def phone(browser, url, out, width, height, lang, theme):
             assert trash.locator('time').evaluate("""(n,lang)=>n.innerText.includes(
               new Intl.DateTimeFormat(lang,{day:'2-digit', month:'short',year:'numeric'})
                 .format(new Date(n.dateTime)))""", lang)
-            if purge:
+            if action == 'purge':
                 trash.locator('.sn-mini-button--danger').tap()
                 page.locator('.sn-confirm-dialog__actions button').last.tap()
                 trash.wait_for(state='detached')
@@ -119,8 +173,16 @@ def phone(browser, url, out, width, height, lang, theme):
                 trash.locator('button').first.tap()
                 cards.nth(1).wait_for()
             toast.wait_for(state='detached')
+        if width == 320:
+            page.reload()
+            tabs.first.tap()
+            page.locator('.sn-note-card').filter(has_text='Project title').first.tap()
+            page.locator('.sn-image-block--align-center img').wait_for()
+            assert abs(frame.bounding_box()['width']-image_width) < 2
         assert not errors, errors
-        return dict(size=width, lang=lang, theme=theme, textWidth=paper_width, date=date)
+        return dict(size=width, lang=lang, theme=theme, textWidth=paper_width, date=date,
+                    history=True, undo=True, restore=True, purge=True,
+                    imageWidthAfterReload=frame.bounding_box()['width'] if width == 320 else None)
     except Exception:
         shot('failure')
         raise

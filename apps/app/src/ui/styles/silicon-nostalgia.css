@@ -1652,7 +1652,24 @@ button {
   vector-effect: non-scaling-stroke;
 }
 
+/* Keep the same textbox and selection. Mark only a clipped second line. */
+.sn-editor-title-label:has(> textarea[data-truncated]:not(:focus))::after {
+  content: '…';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  line-height: 1;
+  color: var(--sn-ink);
+  pointer-events: none;
+}
+
+textarea.sn-editor-title-input[data-truncated]:not(:focus) {
+  mask-image: linear-gradient(black 50%, transparent 50%),
+    linear-gradient(to right, black calc(100% - 1.25em), transparent calc(100% - .8em));
+}
+
 .sn-editor-title-label {
+  position: relative;
   display: block;
   min-width: 0;
   flex: 1;
@@ -4282,11 +4299,6 @@ button {
 
   .sn-brand-wordmark {
     font-size: 24px;
-  }
-
-  .sn-topbar-actions .sn-icon-button[aria-label="Lock selected note"],
-  .sn-topbar-actions .sn-icon-button[aria-label="Refresh sync"] {
-    display: none;
   }
 
   .sn-editor-toolbar {
