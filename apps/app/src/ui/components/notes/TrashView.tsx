@@ -9,7 +9,7 @@ type TrashViewProps = {
   notes: NoteListItem[]
   onBack: () => void
   onCollapse?: () => void
-  onPurge: (noteId: NoteId) => void
+  onPurge: (noteId: NoteId) => Promise<void> | void
   onRestore: (noteId: NoteId) => void
 }
 
@@ -28,6 +28,20 @@ export function TrashView({
 }: TrashViewProps) {
   const { formatDateTime, plural, t } = useTranslation()
   const [notePendingPurge, setNotePendingPurge] = useState<NoteListItem | null>(null)
+  const [purgeState, setPurgeState] = useState<'ready' | 'pending' | 'failed'>('ready')
+
+  async function confirmPurge() {
+    if (!notePendingPurge || purgeState === 'pending') return
+    setPurgeState('pending')
+    try {
+      await onPurge(notePendingPurge.id)
+      setNotePendingPurge(null)
+      setPurgeState('ready')
+    } catch {
+      setPurgeState('failed')
+    }
+  }
+
   const noteCountLabel = plural('library.noteCount', notes.length)
 
   function formatTrashDate(updatedAt: string): string {
@@ -111,11 +125,14 @@ export function TrashView({
           description={t('trash.purgeDescription', {
             title: notePendingPurge.title.trim() || t('note.untitled'),
           })}
-          onCancel={() => setNotePendingPurge(null)}
-          onConfirm={() => {
-            onPurge(notePendingPurge.id)
+          isPending={purgeState === 'pending'}
+          error={purgeState === 'failed' ? t('trash.purgeFailed') : undefined}
+          onCancel={() => {
+            if (purgeState === 'pending') return
             setNotePendingPurge(null)
+            setPurgeState('ready')
           }}
+          onConfirm={() => { void confirmPurge() }}
           title={t('trash.purgeConfirm')}
         />
       ) : null}

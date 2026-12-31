@@ -29,6 +29,7 @@ type NoteListProps = {
   onDragNoteStart?: (noteId: NoteId, event: DragEvent<HTMLDivElement>) => void
   onOpenLockedNote: (noteId: NoteId) => void
   onOpenTrash?: () => void
+  onShowAllNotes?: () => void
   onMoveNote?: (noteId: NoteId) => void
   onSearchChange?: (value: string) => void
   onSelectNote: (noteId: NoteId) => void
@@ -69,14 +70,16 @@ function useCardActions(handlers: CardHandlers) {
 type RowProps = {
   actions: ReturnType<typeof useCardActions>
   active: boolean
+  cardRef?: (node: HTMLButtonElement | null) => void
   day: string
   note: NoteListItem
 }
 
-const CardRow = memo(function CardRow({ actions, active, note }: RowProps) {
+const CardRow = memo(function CardRow({ actions, active, cardRef, note }: RowProps) {
   return (
     <NoteCard
       active={active}
+      cardRef={cardRef}
       draggable={Boolean(actions.drag)}
       note={note}
       onDelete={actions.remove}
@@ -85,7 +88,7 @@ const CardRow = memo(function CardRow({ actions, active, note }: RowProps) {
       onSelect={() => actions.select(note)}
     />
   )
-}, (a, b) => a.active === b.active && a.day === b.day && a.actions === b.actions &&
+}, (a, b) => a.active === b.active && a.cardRef === b.cardRef && a.day === b.day && a.actions === b.actions &&
   sameNoteListItem(a.note, b.note))
 
 export function NoteList({
@@ -103,6 +106,7 @@ export function NoteList({
   onDragNoteStart,
   onOpenLockedNote,
   onOpenTrash,
+  onShowAllNotes,
   onMoveNote,
   onSearchChange,
   onSelectNote,
@@ -120,36 +124,55 @@ export function NoteList({
   })
   const day = new Date().toDateString()
   const listRef = useRef<HTMLUListElement>(null)
+  // VirtualNoteRows pins the selected row, even outside the visible window.
+  // A ref follows remounts and filtering without rescanning the list on save.
+  const [activeCard, setActiveCard] = useState<HTMLButtonElement | null>(null)
+  const revealAfterFilter = useRef<NoteId | null>(null)
   const renderRow = useCallback((note: NoteListItem, _index: number, active: boolean) => (
-    <CardRow actions={actions} active={active} day={day} note={note} />
+    <CardRow actions={actions} active={active} cardRef={active ? setActiveCard : undefined}
+      day={day} note={note} />
   ), [actions, day])
   const hasSearch = Boolean(searchQuery.trim())
-  const activeNoteHidden = hasSearch && !isSearchPending && activeNoteId !== null
-    && activeNoteTitle !== undefined && !notes.some((note) => note.id === activeNoteId)
+  const hasFolder = folderId !== undefined && !!onShowAllNotes
+  const activeNoteHidden = (hasSearch || hasFolder) && !isSearchPending && activeNoteId !== null
+    && activeNoteTitle !== undefined && !activeCard
 
-  const [outside, setOutside] = useState<NoteId | null>(null)
+  const [outside, setOutside] = useState<HTMLButtonElement | null>(null)
   useEffect(() => {
     const list = listRef.current
-    const active = list?.querySelector<HTMLButtonElement>('.sn-note-card[aria-pressed=true]')
-    if (!list || !active || !activeNoteId || typeof IntersectionObserver === 'undefined') {
+    if (!list || !activeCard || typeof IntersectionObserver === 'undefined') {
       setOutside(null)
       return
     }
     let live = true
     const observer = new IntersectionObserver(entries => {
-      if (live) setOutside(entries.at(-1)?.isIntersecting ? null : activeNoteId)
+      if (live) setOutside(entries.at(-1)?.isIntersecting ? null : activeCard)
     }, { root: list })
-    observer.observe(active)
+    observer.observe(activeCard)
     return () => {
       live = false
       observer.disconnect()
     }
-  }, [activeNoteId, notes])
+  }, [activeCard])
 
-  function showCurrent() {
-    const card = listRef.current?.querySelector<HTMLButtonElement>('.sn-note-card[aria-pressed=true]')
-    card?.scrollIntoView({ block: 'center', inline: 'nearest' })
-    card?.focus({ preventScroll: true })
+  const showCurrent = useCallback(() => {
+    activeCard?.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+    activeCard?.focus({ preventScroll: true })
+  }, [activeCard])
+
+  useEffect(() => {
+    if (revealAfterFilter.current !== activeNoteId) revealAfterFilter.current = null
+    if (!revealAfterFilter.current || hasFolder || hasSearch || isSearchPending || !activeCard) return
+    revealAfterFilter.current = null
+    showCurrent()
+  }, [activeCard, activeNoteId, hasFolder, hasSearch, isSearchPending, showCurrent])
+
+  function revealHidden() {
+    if (hasFolder) {
+      revealAfterFilter.current = activeNoteId
+      onShowAllNotes?.()
+    }
+    clearSearch()
   }
 
   function clearSearch() {
@@ -240,9 +263,10 @@ export function NoteList({
       ) : null}
       {activeNoteHidden ? (
         <div className="sn-search-context" role="status">
-          <p>{t('library.openNoteHidden', { title: activeNoteTitle || t('note.untitled') })}</p>
-          <button className="sn-empty-list__action" onClick={clearSearch} type="button">
-            {t('library.clearSearch')}
+          <p>{t(hasFolder ? 'library.outsideFolder' : 'library.openNoteHidden',
+            { title: activeNoteTitle || t('note.untitled') })}</p>
+          <button className="sn-empty-list__action" onClick={revealHidden} type="button">
+            {t(hasFolder ? 'library.showCurrent' : 'library.clearSearch')}
           </button>
         </div>
       ) : null}
@@ -289,7 +313,7 @@ export function NoteList({
             {trashCount > 0 ? <span className="sn-library-footer__count">{trashCount}</span> : null}
           </button>
         ) : null}
-        {outside && outside === activeNoteId && !activeNoteHidden && !isSearchPending ? (
+        {outside && outside === activeCard && !activeNoteHidden && !isSearchPending ? (
           <button type="button" className="sn-tool sn-show-current" onClick={showCurrent}>
             {t('library.showCurrent')}
           </button>

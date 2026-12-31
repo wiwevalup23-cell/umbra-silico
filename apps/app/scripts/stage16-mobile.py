@@ -127,6 +127,13 @@ def phone(browser, url, out, width, height, lang, theme):
         close = page.locator('.sn-history-dialog__actions button')
         assert close.inner_text().lower() == ('закрыть' if lang == 'ru' else 'close')
         shot('history')
+        date_lines = history.locator('[data-current=true] .sn-history-item__when').evaluate(
+            '''node => {
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+            }''')
+        assert 1 <= date_lines <= 2, (key, date_lines)
         close.tap()
         page.locator('.sn-inspector .sn-panel-heading__actions button').first.tap()
         group = page.locator('.sn-settings-tabs')

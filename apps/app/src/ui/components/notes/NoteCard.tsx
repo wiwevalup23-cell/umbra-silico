@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type Ref } from 'react'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
 import type { MessageKey, Translator } from '@/shared/i18n'
 import { useTranslation } from '@/ui/i18n/use-translation'
@@ -11,6 +11,7 @@ import {
 
 type NoteCardProps = {
   active?: boolean
+  cardRef?: Ref<HTMLButtonElement>
   index?: number
   draggable?: boolean
   note: NoteListItem
@@ -76,6 +77,7 @@ function formatUpdatedAt(
 
 export function NoteCard({
   active = false,
+  cardRef,
   draggable = false,
   index,
   note,
@@ -151,6 +153,7 @@ export function NoteCard({
       style={index === undefined ? undefined : { '--sn-note-index': index } as CSSProperties}
     >
       <button
+        ref={cardRef}
         aria-label={actionLabel}
         aria-pressed={active}
         className="sn-note-card"

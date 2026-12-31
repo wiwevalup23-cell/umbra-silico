@@ -418,3 +418,57 @@ it('offers an explicit keyboard target when the selected card moves above the vi
   act(() => emit(true))
   expect(host.querySelector('.sn-show-current')).toBeNull()
 })
+
+it('keeps observing the same active button across saves and disconnects on filtering', () => {
+  const observe = vi.fn()
+  const disconnect = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class {
+    observe = observe
+    disconnect = disconnect
+  })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  cleanups.push(() => act(() => root.unmount()))
+  const render = (items: NoteListItem[], id = notes[0].id) => {
+    act(() => root.render(<NoteList notes={items} activeNoteId={id}
+      onCreateNote={vi.fn()} onSelectNote={vi.fn()} onOpenLockedNote={vi.fn()} />))
+  }
+  const saved = { ...notes[0], title: 'Saved' }
+  render(notes)
+  const original = observe.mock.calls[0][0]
+  render([saved, ...notes.slice(1)])
+  expect(host.querySelector('[aria-pressed=true]')).toBe(original)
+  expect(observe).toHaveBeenCalledOnce()
+  expect(disconnect).not.toHaveBeenCalled()
+  render([notes[1]])
+  expect(disconnect).toHaveBeenCalledOnce()
+  render([saved, notes[1]])
+  render([saved, notes[1]], notes[1].id)
+  expect(observe).toHaveBeenCalledTimes(3)
+  expect(observe.mock.calls.at(-1)?.[0]).toBe(host.querySelector('[aria-pressed=true]'))
+})
+
+it.each([null, folderIdSchema.parse('elsewhere')])('can reveal the active note outside folder %s', folderId => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  cleanups.push(() => act(() => root.unmount()))
+  const onShowAllNotes = vi.fn()
+  const onSearchChange = vi.fn()
+  const props = { onShowAllNotes, onSearchChange, activeNoteTitle: 'Active', folderId,
+    activeNoteId: notes[0].id, onCreateNote: vi.fn(), onSelectNote: vi.fn(), onOpenLockedNote: vi.fn() }
+  const render = (items: NoteListItem[], pending = false) => {
+    act(() => root.render(<TranslationContext.Provider value={createTranslator('en')}>
+      <NoteList {...props} isSearchPending={pending} notes={items} />
+    </TranslationContext.Provider>))
+  }
+  render([], true)
+  expect(host.querySelector('.sn-search-context')).toBeNull()
+  render([])
+  expect(host.querySelector('.sn-search-context')?.textContent).toContain('Active')
+  expect(onShowAllNotes).not.toHaveBeenCalled()
+  act(() => host.querySelector<HTMLButtonElement>('.sn-search-context button')!.click())
+  expect(onShowAllNotes).toHaveBeenCalledOnce()
+  expect(onSearchChange).toHaveBeenCalledWith('')
+  render([notes[0]])
+  expect(host.querySelector('.sn-search-context')).toBeNull()
+})

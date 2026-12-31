@@ -196,6 +196,30 @@ export function AppWorkspace() {
   const awaitingDocument = creating || (!activeNote && !isHomeView && libraryMode === 'notes' && (
     deferList || (selectedNoteId ? activeNoteViewModel.isLoading : notesViewModel.isLoading || !!firstNoteId)
   ))
+  const emptyLibrary = !awaitingDocument && !isHomeView && libraryMode === 'notes' &&
+    !selectedNoteId && !firstNoteId && foldersViewModel.activeFolderId === undefined &&
+    !searchQuery && !notesViewModel.isSearchPending
+  useEffect(() => {
+    if (!emptyLibrary) return
+    // Leave the first paint and immediate interactions free on touch devices.
+    let idle: number | undefined
+    let timer: number | undefined
+    const frame = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          idle = window.requestIdleCallback(prepareEditor, { timeout: 1200 })
+        } else {
+          prepareEditor()
+        }
+      }, 600)
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      if (idle !== undefined) window.cancelIdleCallback?.(idle)
+    }
+  }, [emptyLibrary, prepareEditor])
+
   useLayoutEffect(() => {
     if (loadedNote?.isLocked || loadedNote?.deletedAt) readingPositions.delete(loadedNote.id)
   }, [loadedNote, readingPositions])
@@ -605,8 +629,9 @@ export function AppWorkspace() {
                   notes={trashViewModel.trashedNotes}
                   onBack={() => setLibraryMode('notes')}
                   onCollapse={isNarrow ? undefined : layout.collapseLibrary}
-                  onPurge={(noteId) => {
-                    void trashViewModel.purgeNote(noteId).then(() => noteLocation.dismissForNote(noteId))
+                  onPurge={async (noteId) => {
+                    await trashViewModel.purgeNote(noteId)
+                    noteLocation.dismissForNote(noteId)
                   }}
                   onRestore={(noteId) => {
                     void handleRestoreNote(noteId)
@@ -674,6 +699,7 @@ export function AppWorkspace() {
                   onOpenTrash={handleOpenTrash}
                   onMoveNote={(noteId) => openOverlay({ kind: 'moveNote', noteId })}
                   onSearchChange={changeSearch}
+                  onShowAllNotes={() => foldersViewModel.selectFolder(undefined)}
                   onSelectNote={handleSelectNote}
                   pendingOperations={visiblePendingOperations}
                   searchQuery={searchQuery}

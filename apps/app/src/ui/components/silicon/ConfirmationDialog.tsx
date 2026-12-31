@@ -6,6 +6,7 @@ import { useTranslation } from '@/ui/i18n/use-translation'
 type ConfirmationDialogProps = {
   confirmLabel: string
   description: string
+  error?: string
   isPending?: boolean
   onCancel: () => void
   onConfirm: () => void
@@ -15,6 +16,7 @@ type ConfirmationDialogProps = {
 export function ConfirmationDialog({
   confirmLabel,
   description,
+  error,
   isPending = false,
   onCancel,
   onConfirm,
@@ -40,6 +42,7 @@ export function ConfirmationDialog({
         <div>
           <h3 id="sn-confirm-dialog-title">{title}</h3>
           <p id="sn-confirm-dialog-description">{description}</p>
+          {error ? <p className="sn-property-error" role="alert">{error}</p> : null}
         </div>
       </div>
       <div className="sn-modal-actions sn-confirm-dialog__actions">

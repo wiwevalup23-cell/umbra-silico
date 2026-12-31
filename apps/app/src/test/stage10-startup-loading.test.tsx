@@ -112,6 +112,28 @@ it('defers the decorative player while probing the library and restores it for a
   expect(host.querySelector('.sn-empty-actions button:enabled')).toBeTruthy()
 })
 
+it('defers the empty-library editor hint past first paint and cancels it on disposal', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+  const request = vi.fn(() => 37)
+  const cancel = vi.fn()
+  vi.stubGlobal('requestIdleCallback', request)
+  vi.stubGlobal('cancelIdleCallback', cancel)
+  const repository = createUnavailableNoteRepository()
+  const host = await mount(
+    <RepositoryProvider repository={repository} startupSelection={Promise.resolve(null)}>
+      <AppWorkspace />
+    </RepositoryProvider>,
+  )
+  expect(host.querySelector('.sn-empty-player')).toBeTruthy()
+  act(() => { vi.advanceTimersByTime(350) })
+  expect(request).not.toHaveBeenCalled()
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(request).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledWith(expect.any(Function), { timeout: 1200 })
+  cleanup.pop()!()
+  expect(cancel).toHaveBeenCalledWith(37)
+})
+
 it('starts the visible mobile library immediately even when the initial document never arrives', async () => {
   const repository = createUnavailableNoteRepository()
   const list = vi.spyOn(repository, 'liveNoteList')

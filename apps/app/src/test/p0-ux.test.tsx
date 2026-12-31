@@ -104,6 +104,33 @@ describe('P0 UX safeguards', () => {
     expect(onPurge).toHaveBeenCalledWith(noteId)
   })
 
+  it('keeps a failed purge open for a safe retry and suppresses duplicate submissions', async () => {
+    let fail!: (error: Error) => void
+    const first = new Promise<void>((_, reject) => { fail = reject })
+    // The baseline drops the callback promise. Keep the test runner from leaking a rejection.
+    void first.catch(() => undefined)
+    const onPurge = vi.fn().mockReturnValueOnce(first).mockResolvedValue(undefined)
+    const rendered = renderUi(
+      <TrashView notes={[note]} onBack={vi.fn()} onPurge={onPurge} onRestore={vi.fn()} />,
+    )
+    cleanupTasks.push(rendered.cleanup)
+    const { container } = rendered
+    act(() => container.querySelector<HTMLButtonElement>('.sn-mini-button--danger')!.click())
+    const confirm = container.querySelector<HTMLButtonElement>('dialog .sn-danger-button')!
+    act(() => confirm.click())
+    expect(confirm.disabled).toBe(true)
+    act(() => confirm.click())
+    expect(onPurge).toHaveBeenCalledOnce()
+    await act(async () => { fail(new Error('private storage details')) })
+    const error = container.querySelector('dialog [role=alert]')
+    expect(error?.textContent).toContain('Could not delete')
+    expect(error?.textContent).not.toContain('private storage details')
+    expect(confirm.disabled).toBe(false)
+    await act(async () => { confirm.click() })
+    expect(onPurge).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('dialog')).toBeNull()
+  })
+
   it('requires a matching password confirmation before locking and supports reveal', () => {
     const onSubmit = vi.fn()
     const rendered = renderUi(

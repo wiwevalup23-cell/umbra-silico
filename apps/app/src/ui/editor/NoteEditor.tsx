@@ -573,9 +573,17 @@ export function NoteEditor({
       if (editor.isDestroyed || !editor.isFocused || !desk.clientHeight) return
       const selection = window.getSelection()
       if (!selection?.rangeCount || !selection.isCollapsed || !frame.contains(selection.anchorNode)) return
-      const caret = selection.getRangeAt(0).getBoundingClientRect()
+      if (desk.scrollTop <= 0) return
+      const range = selection.getRangeAt(0)
+      const box = range.getBoundingClientRect()
+      // In <p><br></p> the DOM range can have no box. The browser may
+      // already have moved while ProseMirror still awaits selectionchange.
+      if (!box.height && !editor.view.dom.contains(range.startContainer)) return
+      const caret = box.height ? box : editor.view.coordsAtPos(
+        editor.view.posAtDOM(range.startContainer, range.startOffset),
+      )
       const hidden = toolbar.getBoundingClientRect().bottom + 4 - caret.top
-      if (caret.height && hidden > 0 && desk.scrollTop > 0) desk.scrollTop -= hidden
+      if (caret.bottom > caret.top && hidden > 0) desk.scrollTop -= hidden
     }
     const schedule = () => {
       if (!pending) pending = window.requestAnimationFrame(reveal)

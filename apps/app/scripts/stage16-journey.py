@@ -8,6 +8,23 @@ from playwright.sync_api import sync_playwright
 
 site = run_path(str(Path(__file__).with_name("stage3-browser.py")))["local_site"]
 
+# A slow page.goto can return after the idle hint has already started.
+# Compare the resource clock with the empty surface in the same document.
+empty_clock = """{
+    const observer = new MutationObserver(() => {
+        if (document.querySelector('.sn-empty-player')) {
+            observer.disconnect()
+            requestAnimationFrame(() => performance.mark('empty-frame'))
+        }
+    })
+    observer.observe(document, {childList: true, subtree: true})
+}"""
+editor_delay = """() => {
+    const frame = performance.getEntriesByName('empty-frame')[0]
+    const resource = performance.getEntriesByType('resource').find(r => r.name.includes('/editor-'))
+    return resource ? resource.startTime - frame.startTime : null
+}"""
+
 watch = """() => {
     let start=0; const frames=[]
     let id
@@ -41,6 +58,7 @@ def exercise(browser, url, out, width, height, locale, theme):
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
         page.add_init_script("localStorage.setItem('umbra-silico-settings',JSON.stringify(" +
                              json.dumps(dict(locale=locale, theme=theme)) + "))")
+        page.add_init_script(empty_clock)
         page.goto(url)
         create = page.locator('.sn-topbar-actions').get_by_role('button', name=(
             'Создать заметку' if locale == 'ru' else 'Create note'), exact=True)
@@ -48,8 +66,10 @@ def exercise(browser, url, out, width, height, locale, theme):
         body = page.locator('.sn-tiptap-prosemirror[contenteditable=true]')
         tabs = page.locator('.sn-tab-bar__tab')
         page.locator('.sn-empty-player').wait_for(state='attached')
+        page.wait_for_function("() => performance.getEntriesByName('empty-frame').length === 1")
         page.wait_for_timeout(350)
-        assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/editor-'))")
+        delay = page.evaluate(editor_delay)
+        assert delay is None or delay >= 350, delay
         data = {}
         def click(node):
             node.tap() if narrow else node.click()
