@@ -1,0 +1,834 @@
+{
+  "reference": "c603711 with destroyed-editor guard",
+  "candidate": "ecfea2d",
+  "clock": "lastKeyToPreviewMs - lastKeyToCommitMs",
+  "units": "ms",
+  "notes": 10000,
+  "pairsPerMode": 6,
+  "script": "stage16-paired.py",
+  "serviceWorker": false,
+  "runs": [
+    {
+      "quotaPercentOfOneCpu": 62,
+      "periodMs": 20,
+      "allowedCPUs": null,
+      "thermalPauses": 2,
+      "mediansMs": {
+        "before": 181.4,
+        "after": 149.7,
+        "pairedDelta": -28.5
+      },
+      "pairedDeltaMs": [
+        -0.7,
+        75.9,
+        -95.8,
+        -17.3,
+        -39.7,
+        -95.1
+      ],
+      "candidateFaster": 5,
+      "samples": [
+        {
+          "variant": "before",
+          "pair": 1,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 157.7,
+          "shellMs": 3258,
+          "editorMs": 10015.400000035763,
+          "lastKeyToPreviewMs": 1180.699999988079,
+          "lastKeyToCommitMs": 1023,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 1,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 157.0,
+          "shellMs": 3121.5,
+          "editorMs": 9657.5,
+          "lastKeyToPreviewMs": 1182.2999999523163,
+          "lastKeyToCommitMs": 1025.2999999523163,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 2,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 181.2,
+          "shellMs": 3472.5,
+          "editorMs": 11876,
+          "lastKeyToPreviewMs": 1254.8999999761581,
+          "lastKeyToCommitMs": 1073.699999988079,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 2,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 105.3,
+          "shellMs": 2897.599999964237,
+          "editorMs": 9115.099999964237,
+          "lastKeyToPreviewMs": 1062.7999999523163,
+          "lastKeyToCommitMs": 957.5,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 3,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 180.7,
+          "shellMs": 3496.199999988079,
+          "editorMs": 12037.399999976158,
+          "lastKeyToPreviewMs": 1198.4000000357628,
+          "lastKeyToCommitMs": 1017.7000000476837,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 3,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 84.9,
+          "shellMs": 3072.5,
+          "editorMs": 9318.199999988079,
+          "lastKeyToPreviewMs": 1102.4000000357628,
+          "lastKeyToCommitMs": 1017.5,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 4,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 200.4,
+          "shellMs": 3553.300000011921,
+          "editorMs": 9855.900000035763,
+          "lastKeyToPreviewMs": 1218.2000000476837,
+          "lastKeyToCommitMs": 1017.8000000119209,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 4,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 217.7,
+          "shellMs": 3654.400000035763,
+          "editorMs": 11714.5,
+          "lastKeyToPreviewMs": 1319.2000000476837,
+          "lastKeyToCommitMs": 1101.5,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 5,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 182.1,
+          "shellMs": 3041.899999976158,
+          "editorMs": 8841,
+          "lastKeyToPreviewMs": 1241.800000011921,
+          "lastKeyToCommitMs": 1059.699999988079,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 5,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 142.4,
+          "shellMs": 3150.899999976158,
+          "editorMs": 8796.699999988079,
+          "lastKeyToPreviewMs": 1145.3999999761581,
+          "lastKeyToCommitMs": 1003,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 6,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 124.2,
+          "shellMs": 3179.400000035763,
+          "editorMs": 9997.400000035763,
+          "lastKeyToPreviewMs": 1183.2000000476837,
+          "lastKeyToCommitMs": 1059,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 6,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 219.3,
+          "shellMs": 3270.7000000476837,
+          "editorMs": 9592.100000023842,
+          "lastKeyToPreviewMs": 1257.300000011921,
+          "lastKeyToCommitMs": 1038,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        }
+      ]
+    },
+    {
+      "quotaPercentOfOneCpu": null,
+      "periodMs": null,
+      "allowedCPUs": [
+        2
+      ],
+      "thermalPauses": 65,
+      "mediansMs": {
+        "before": 17.85,
+        "after": 19.65,
+        "pairedDelta": 0.65
+      },
+      "pairedDeltaMs": [
+        -1.5,
+        12.7,
+        2.8,
+        -35.1,
+        28.7,
+        -41.9
+      ],
+      "candidateFaster": 3,
+      "samples": [
+        {
+          "variant": "before",
+          "pair": 1,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 18.8,
+          "shellMs": 737.1000000238419,
+          "editorMs": 2031.1000000238419,
+          "lastKeyToPreviewMs": 885.4000000357628,
+          "lastKeyToCommitMs": 866.6000000238419,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 1,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 17.3,
+          "shellMs": 591.8999999761581,
+          "editorMs": 1636.0999999642372,
+          "lastKeyToPreviewMs": 870.7000000476837,
+          "lastKeyToCommitMs": 853.4000000357628,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 2,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 29.6,
+          "shellMs": 708.9000000357628,
+          "editorMs": 1593.6000000238419,
+          "lastKeyToPreviewMs": 929.8999999761581,
+          "lastKeyToCommitMs": 900.3000000119209,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 2,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 16.9,
+          "shellMs": 1074.6000000238419,
+          "editorMs": 1707.300000011921,
+          "lastKeyToPreviewMs": 884.3999999761581,
+          "lastKeyToCommitMs": 867.5,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 3,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 13.6,
+          "shellMs": 821.6000000238419,
+          "editorMs": 1302.300000011921,
+          "lastKeyToPreviewMs": 846.6000000238419,
+          "lastKeyToCommitMs": 833,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 3,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 16.4,
+          "shellMs": 864,
+          "editorMs": 1749.1000000238419,
+          "lastKeyToPreviewMs": 884.5,
+          "lastKeyToCommitMs": 868.1000000238419,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 4,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 22.0,
+          "shellMs": 797.1999999880791,
+          "editorMs": 2199.300000011921,
+          "lastKeyToPreviewMs": 859.9000000357628,
+          "lastKeyToCommitMs": 837.9000000357628,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 4,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 57.1,
+          "shellMs": 926.8999999761581,
+          "editorMs": 2147,
+          "lastKeyToPreviewMs": 938.8999999761581,
+          "lastKeyToCommitMs": 881.8000000119209,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 5,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 14.5,
+          "shellMs": 765.8000000119209,
+          "editorMs": 1396.699999988079,
+          "lastKeyToPreviewMs": 876.3000000119209,
+          "lastKeyToCommitMs": 861.8000000119209,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 5,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 43.2,
+          "shellMs": 855.5,
+          "editorMs": 1847.800000011921,
+          "lastKeyToPreviewMs": 938.9000000357628,
+          "lastKeyToCommitMs": 895.6999999880791,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "after",
+          "pair": 6,
+          "build": "96d1be14b2af3046865a02dafa3338da625e06b857489d9d91a1dae750218470",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 16.2,
+          "shellMs": 1047.699999988079,
+          "editorMs": 1668.300000011921,
+          "lastKeyToPreviewMs": 877.9000000357628,
+          "lastKeyToCommitMs": 861.7000000476837,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        },
+        {
+          "variant": "before",
+          "pair": 6,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "commitToCardMs": 58.1,
+          "shellMs": 962.4000000357628,
+          "editorMs": 2052.300000011921,
+          "lastKeyToPreviewMs": 947.2000000476837,
+          "lastKeyToCommitMs": 889.1000000238419,
+          "operations": 1,
+          "metadataReads": [
+            {
+              "method": "get",
+              "rows": 1
+            }
+          ],
+          "revision": 2
+        }
+      ]
+    }
+  ],
+  "ui": {
+    "firstNote": [
+      {
+        "locale": "ru",
+        "preloadDelayMs": 1801.2999999523163,
+        "clickToFocusMs": 2956,
+        "gap": 5,
+        "height": 0
+      },
+      {
+        "locale": "en",
+        "preloadDelayMs": 1437.5999999642372,
+        "clickToFocusMs": 2837,
+        "gap": 5,
+        "height": 0
+      }
+    ],
+    "mobile": [
+      {
+        "size": 390,
+        "lang": "en",
+        "theme": "platinum",
+        "textWidth": 335.40625,
+        "date": "Deleted Dec 31, 2026",
+        "history": true,
+        "undo": true,
+        "restore": true,
+        "purge": true,
+        "imageWidthAfterReload": null
+      },
+      {
+        "size": 390,
+        "lang": "ru",
+        "theme": "crt",
+        "textWidth": 335.40625,
+        "date": "Удалена 31 дек. 2026 г.",
+        "history": true,
+        "undo": true,
+        "restore": true,
+        "purge": true,
+        "imageWidthAfterReload": null
+      },
+      {
+        "size": 320,
+        "lang": "en",
+        "theme": "platinum",
+        "textWidth": 275.21875,
+        "date": "Deleted Dec 31, 2026",
+        "history": true,
+        "undo": true,
+        "restore": true,
+        "purge": true,
+        "imageWidthAfterReload": 261.453125
+      },
+      {
+        "size": 320,
+        "lang": "ru",
+        "theme": "crt",
+        "textWidth": 275.21875,
+        "date": "Удалена 31 дек. 2026 г.",
+        "history": true,
+        "undo": true,
+        "restore": true,
+        "purge": true,
+        "imageWidthAfterReload": 261.453125
+      }
+    ],
+    "desktop": [
+      {
+        "locale": "ru",
+        "table": true,
+        "image": true,
+        "savedDraft": true,
+        "rapidSwitchFrames": 30,
+        "search": true,
+        "restore": true,
+        "purge": true,
+        "twoNoticeLayout": true,
+        "lockAndReload": true
+      },
+      {
+        "locale": "en",
+        "table": true,
+        "image": true,
+        "savedDraft": true,
+        "rapidSwitchFrames": 39,
+        "search": true,
+        "restore": true,
+        "purge": true,
+        "twoNoticeLayout": true,
+        "lockAndReload": true
+      }
+    ],
+    "journeys": [
+      {
+        "width": 1440,
+        "locale": "ru",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 29,
+          "bodyMs": 2142,
+          "focusMs": 2230
+        },
+        "Short": {
+          "feedbackMs": 91,
+          "bodyMs": 1222,
+          "focusMs": 1300
+        }
+      },
+      {
+        "width": 390,
+        "locale": "en",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 105,
+          "bodyMs": 940,
+          "focusMs": 1063
+        },
+        "Short": {
+          "feedbackMs": 81,
+          "bodyMs": 940,
+          "focusMs": 1018
+        }
+      },
+      {
+        "width": 820,
+        "locale": "ru",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 119,
+          "bodyMs": 1181,
+          "focusMs": 1198
+        },
+        "Short": {
+          "feedbackMs": 107,
+          "bodyMs": 965,
+          "focusMs": 1006
+        }
+      }
+    ]
+  },
+  "platforms": {
+    "list": [
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "cards": 18,
+        "searchEscape": true,
+        "switcherOutsideFilter": true,
+        "keyboardMoveUndo": true,
+        "scrollFocus": true,
+        "dragUndo": true
+      },
+      {
+        "locale": "en",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "cards": 17,
+        "searchEscape": true,
+        "switcherOutsideFilter": true,
+        "keyboardMoveUndo": true,
+        "scrollFocus": true,
+        "dragUndo": null
+      },
+      {
+        "locale": "ru",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "cards": 18,
+        "searchEscape": true,
+        "switcherOutsideFilter": true,
+        "keyboardMoveUndo": true,
+        "scrollFocus": true,
+        "dragUndo": true
+      },
+      {
+        "locale": "ru",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "cards": 17,
+        "searchEscape": true,
+        "switcherOutsideFilter": true,
+        "keyboardMoveUndo": true,
+        "scrollFocus": true,
+        "dragUndo": null
+      }
+    ],
+    "chat": [
+      {
+        "locale": "ru",
+        "width": 1440,
+        "imported": 250,
+        "reopened": 251,
+        "oldImageDecoded": true,
+        "renameSearch": true,
+        "errors": []
+      },
+      {
+        "locale": "ru",
+        "width": 390,
+        "imported": 250,
+        "reopened": 251,
+        "oldImageDecoded": true,
+        "renameSearch": true,
+        "errors": []
+      },
+      {
+        "locale": "en",
+        "width": 1440,
+        "imported": 250,
+        "reopened": 251,
+        "oldImageDecoded": true,
+        "renameSearch": true,
+        "errors": []
+      },
+      {
+        "locale": "en",
+        "width": 390,
+        "imported": 250,
+        "reopened": 251,
+        "oldImageDecoded": true,
+        "renameSearch": true,
+        "errors": []
+      }
+    ],
+    "webkit": [
+      {
+        "engine": "WebKitGTK",
+        "reloaded": true,
+        "sent": 2
+      }
+    ],
+    "tauri": [
+      {
+        "ok": true,
+        "step": "complete",
+        "singleRow": {
+          "queries": 1,
+          "rows": 1,
+          "preloadEditor": false
+        },
+        "chat": {
+          "total": 251,
+          "tail": 100,
+          "lastPage": 51,
+          "reused": 2
+        },
+        "folder": {
+          "rollback": true,
+          "moved": 10,
+          "children": 1
+        },
+        "search": {
+          "matches": 3,
+          "negative": 1
+        },
+        "versions": 3,
+        "migrations": [
+          "inline",
+          "paged"
+        ],
+        "backup": {
+          "added": 10,
+          "skipped": 10
+        },
+        "bindings": {
+          "kinds": "integer,integer,integer,real,text,null",
+          "valuesOk": 1
+        },
+        "windowClosed": true,
+        "source": {
+          "integrity": "ok",
+          "notes": 10,
+          "ops": 21,
+          "pages": 4,
+          "refs": 12
+        },
+        "restored": {
+          "integrity": "ok",
+          "notes": 10,
+          "ops": 0,
+          "pages": 3,
+          "refs": 3
+        }
+      }
+    ],
+    "pwa": [
+      "editorFirstOfflineRu",
+      "chatFirstOfflineEn",
+      "narrowViewportOffline",
+      "draftAcrossUpdate",
+      "sameOriginSwUpdate",
+      "subpathBasePathOffline"
+    ]
+  },
+  "tests": {
+    "files": 95,
+    "total": 821,
+    "passed": 821,
+    "seconds": 524.35,
+    "maxWorkers": 1
+  }
+}
