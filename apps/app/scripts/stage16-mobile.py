@@ -199,7 +199,7 @@ if __name__ == '__main__':
     with site(str(args.dist.resolve())) as url, sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
-            for w, h in [(320, 640), (390, 844)]:
+            for w, h in [(390, 844), (320, 640)]:
                 for locale, theme in [('en', 'platinum'), ('ru', 'crt')]:
                     print(json.dumps(phone(browser, url, args.out, w, h, locale, theme),
                                      ensure_ascii=False), flush=True)
