@@ -1,0 +1,1986 @@
+{
+  "source": "4051e6c",
+  "clock": "requestAnimationFrame, ms since click. First sample captured during the click.",
+  "profiles": {
+    "1440-ru": {
+      "summary": {
+        "width": 1440,
+        "locale": "ru",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 81,
+          "bodyMs": 2366,
+          "focusMs": 2462
+        },
+        "Short": {
+          "feedbackMs": 42,
+          "bodyMs": 1066,
+          "focusMs": 1119
+        }
+      },
+      "switches": [
+        [
+          {
+            "ms": 1,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 2,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 8,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 42,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 100,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 121,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 142,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 180,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 188,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 222,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 263,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 280,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 343,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 363,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 464,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 803,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 820,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 859,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 859,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 878,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 887,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 919,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 978,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 979,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 989,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1004,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1020,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1037,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1054,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1070,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1087,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 1104,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 18,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 42,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 98,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 141,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 388,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 459,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 518,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 518,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 544,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 558,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 579,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 598,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 610,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 627,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 643,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 659,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 676,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 693,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 710,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 727,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 743,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 760,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 776,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 793,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 810,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 826,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 843,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 1,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 55,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 61,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 76,
+            "sheet": true,
+            "pending": true,
+            "rail": "О заметке",
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 441,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 516,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 558,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 716,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 720,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 736,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 753,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 770,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 787,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 803,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 820,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 836,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 853,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 869,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 887,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 903,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 920,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 937,
+            "sheet": true,
+            "pending": false,
+            "rail": "О заметке",
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ]
+      ]
+    },
+    "390-en": {
+      "summary": {
+        "width": 390,
+        "locale": "en",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 102,
+          "bodyMs": 1043,
+          "focusMs": 1239
+        },
+        "Short": {
+          "feedbackMs": 63,
+          "bodyMs": 462,
+          "focusMs": 583
+        }
+      },
+      "switches": [
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 38,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 50,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 53,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 375,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 398,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 410,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 470,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 470,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 490,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 510,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 519,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 535,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 551,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 568,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 585,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 601,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 618,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 635,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 651,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 668,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 685,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 701,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 718,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 735,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 751,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 19,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 59,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 59,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 61,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 183,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 240,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 259,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 260,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 279,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 293,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 310,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 327,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 343,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 360,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 377,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 399,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 410,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 426,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 444,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 460,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 476,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 493,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 510,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 527,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 12,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 213,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 228,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 229,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 244,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 283,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 284,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 303,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 324,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 327,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 344,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 361,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 378,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 394,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 411,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 428,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 444,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 461,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 478,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 494,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 511,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 528,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 544,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 561,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 578,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 594,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ]
+      ]
+    },
+    "820-ru": {
+      "summary": {
+        "width": 820,
+        "locale": "ru",
+        "position": [
+          787,
+          787
+        ],
+        "Long": {
+          "feedbackMs": 203,
+          "bodyMs": 1624,
+          "focusMs": 1745
+        },
+        "Short": {
+          "feedbackMs": 26,
+          "bodyMs": 519,
+          "focusMs": 660
+        }
+      },
+      "switches": [
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 45,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 59,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 80,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 508,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 538,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 658,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 681,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 682,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 721,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 729,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 746,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 762,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 779,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 796,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 812,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 829,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 846,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 862,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 879,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 895,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 912,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 929,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 945,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 963,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 13,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 283,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 293,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 350,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 390,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 391,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 410,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 432,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 451,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 460,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 477,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 494,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 511,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 527,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 543,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 561,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 577,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 594,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 611,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 627,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 644,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 661,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 678,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          },
+          {
+            "ms": 694,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Short",
+            "bodyVisible": true
+          }
+        ],
+        [
+          {
+            "ms": 0,
+            "sheet": false,
+            "pending": false,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 26,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 65,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 65,
+            "sheet": true,
+            "pending": true,
+            "rail": null,
+            "title": null,
+            "bodyVisible": false
+          },
+          {
+            "ms": 346,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 352,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 403,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 405,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 443,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 486,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 503,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 503,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 528,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 543,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 560,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 577,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 594,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 610,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 627,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 643,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 660,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 676,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 693,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 710,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 727,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 744,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 760,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          },
+          {
+            "ms": 783,
+            "sheet": true,
+            "pending": false,
+            "rail": null,
+            "title": "Long",
+            "bodyVisible": true
+          }
+        ]
+      ]
+    }
+  }
+}

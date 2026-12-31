@@ -63,9 +63,15 @@ def measure(browser, url, size, out):
         session = context.new_cdp_session(page)
         stills = []
 
+        acknowledged = 0
+
         def capture(event):
-            session.send('Page.screencastFrameAck', {'sessionId':event['sessionId']})
+            nonlocal acknowledged
+            # Sending a synchronous CDP command may yield to another callback.
+            # Keep arrival order and drain the acknowledgements before detach.
             stills.append(event['data'])
+            session.send('Page.screencastFrameAck', {'sessionId':event['sessionId']})
+            acknowledged += 1
 
         session.on('Page.screencastFrame', capture)
         session.send('Page.startScreencast', dict(format='jpeg', quality=83, everyNthFrame=1))
@@ -75,6 +81,12 @@ def measure(browser, url, size, out):
             page.wait_for_timeout(125)
         page.wait_for_timeout(560)
         session.send('Page.stopScreencast')
+        session.remove_listener('Page.screencastFrame', capture)
+        for _ in range(100):
+            if acknowledged == len(stills):
+                break
+            page.wait_for_timeout(20)
+        assert acknowledged == len(stills), (acknowledged, len(stills))
         session.detach()
         counts = []
         x, y, w, h = [round(box[k]) for k in ['x','y','width','height']]
@@ -107,7 +119,7 @@ def measure(browser, url, size, out):
         page.wait_for_function("()=>document.activeElement?.matches('.sn-note-card[aria-pressed=true]')")
         page.wait_for_function("()=>document.querySelector('.sn-note-list').scrollTop < 5")
         result = dict(notes=size, sampled=len(samples), empty=sum(s[2]==0 for s in samples),
-                      maxRows=max(s[3] for s in samples), frames=len(counts),
+                      maxRows=max(s[3] for s in samples), frames=len(counts), acknowledged=acknowledged,
                       blank=sum(n<6 for n in counts), minPixels=min(counts), returnToCurrent=True)
         print(json.dumps(result), flush=True)
         (out / f'wheel-{size}.json').write_text(json.dumps(dict(samples=samples, pixels=counts,
