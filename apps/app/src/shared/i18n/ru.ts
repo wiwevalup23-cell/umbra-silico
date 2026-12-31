@@ -606,6 +606,7 @@ export const ru: Dictionary = {
   'dialog.confirmAction': 'Подтвердите действие',
   'trash.deletedAt': 'Удалена {date}',
   'trash.noPreview': 'Без текста',
+  'action.deleting': 'Удаление…',
   'action.cancel': 'Отмена',
   'action.close': 'Закрыть',
 }

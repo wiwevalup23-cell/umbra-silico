@@ -49,7 +49,7 @@ export function ConfirmationDialog({
           ref={cancelButtonRef}
           type="button"
         >
-          Cancel
+          {t('action.cancel')}
         </button>
         <button
           className="sn-danger-button"
@@ -57,7 +57,7 @@ export function ConfirmationDialog({
           onClick={onConfirm}
           type="button"
         >
-          {isPending ? 'Deleting' : confirmLabel}
+          {isPending ? t('action.deleting') : confirmLabel}
         </button>
       </div>
     </RetroDialogShell>

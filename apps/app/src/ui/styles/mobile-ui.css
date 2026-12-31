@@ -1373,10 +1373,24 @@
     overflow-y: auto;
   }
 
+  .sn-settings-modal__surface {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0 !important;
+  }
+  .sn-settings-modal__body { min-width: 0; }
+  .sn-settings-modal .sn-settings-section { padding-inline: 12px; }
+  .sn-settings-modal .sn-theme-option { min-width: 0; overflow-wrap: anywhere; }
   .sn-settings-tabs.sn-seg {
     height: auto;
     flex-shrink: 0;
     margin-inline: clamp(8px, 3vw, 18px);
+  }
+
+  .sn-settings-tab.sn-seg__item {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sn-editor-toolbar-hint { display: none; }
@@ -1396,6 +1410,10 @@
     padding-block: min(24px, var(--sn-page-header-offset, 56px))
       min(32px, var(--sn-page-footer-offset, 88px)) !important;
   }
+}
+
+@media screen and (max-width: 420px) {
+  .sn-settings-tab svg { display: none; }
 }
 
 /* On short screens the folder tree and the cards scroll side by side.

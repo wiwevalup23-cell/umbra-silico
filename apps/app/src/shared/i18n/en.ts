@@ -613,6 +613,7 @@ export const en = {
   'dialog.confirmAction': 'Confirm action',
   'trash.deletedAt': 'Deleted {date}',
   'trash.noPreview': 'No text',
+  'action.deleting': 'Deleting…',
   'action.cancel': 'Cancel',
   'action.close': 'Close',
 } as const satisfies Record<string, string>
