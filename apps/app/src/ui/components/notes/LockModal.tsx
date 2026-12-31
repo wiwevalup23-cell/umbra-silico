@@ -125,7 +125,6 @@ export function LockModal({
   error,
   isPending = false,
   mode,
-  noteId,
   onAcknowledgeRecoveryKey,
   onClose,
   onSubmit,
@@ -140,9 +139,6 @@ export function LockModal({
   const [showPassword, setShowPassword] = useState(false)
   const [useRecoveryKey, setUseRecoveryKey] = useState(false)
   const [isConfirmationSettled, setIsConfirmationSettled] = useState(false)
-  const noteFingerprint =
-    noteId.length > 18 ? `${noteId.slice(0, 3)}...${noteId.slice(-6)}` : noteId
-  const noteCipherLabel = `NOTE_${noteFingerprint.toUpperCase()} · AES-GCM · NEVER LEAVES DEVICE`
   const isLocking = mode === 'lock'
   const title = t(isLocking ? 'lock.lockTitle' : 'lock.unlockTitle')
   const actionLabel = t(isLocking ? 'lock.lockAction' : 'lock.unlockAction')
@@ -348,7 +344,7 @@ export function LockModal({
           </p>
         ) : null}
         <code className="sn-note-fingerprint" id="sn-lock-note-fingerprint">
-          {noteCipherLabel}
+          {t('lock.cipher')}
         </code>
         <div className="sn-modal-actions">
           <button

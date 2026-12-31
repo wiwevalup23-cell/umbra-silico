@@ -441,6 +441,11 @@ export const en = {
   // History -----------------------------------------------------------------
   'history.title': 'Note history',
   'history.heading': 'History of “{title}”',
+  'history.description':
+    'Recent edits are kept in full, then as hourly and daily snapshots. Restoring creates a new version and keeps the previous one.',
+  'history.loading': 'Reading history…',
+  'history.empty': 'No versions retained for this note yet.',
+  'history.retainedVersions': 'Retained versions',
   'history.created': 'Created',
   'history.edited': 'Edited',
   'history.trashed': 'Moved to trash',
@@ -471,6 +476,7 @@ export const en = {
   'lock.unlockTitle': 'Unlock note',
   'lock.lockAction': 'Lock',
   'lock.unlockAction': 'Unlock',
+  'lock.cipher': 'AES-GCM · On-device encryption',
   'lock.encrypted': 'Encrypted',
   'lock.masterPasswordRequired': 'Master password required.',
   'lock.encryptHeading': 'Encrypt this note',

@@ -434,6 +434,11 @@ export const ru: Dictionary = {
   // History -----------------------------------------------------------------
   'history.title': 'История заметки',
   'history.heading': 'История «{title}»',
+  'history.description':
+    'Сначала сохраняются все правки, затем по одной версии в час и в день. Восстановление создаёт новую версию и сохраняет предыдущую.',
+  'history.loading': 'Загрузка истории…',
+  'history.empty': 'Сохранённых версий пока нет.',
+  'history.retainedVersions': 'Сохранённые версии',
   'history.created': 'Создана',
   'history.edited': 'Изменена',
   'history.trashed': 'Перемещена в корзину',
@@ -464,6 +469,7 @@ export const ru: Dictionary = {
   'lock.unlockTitle': 'Разблокировать заметку',
   'lock.lockAction': 'Заблокировать',
   'lock.unlockAction': 'Разблокировать',
+  'lock.cipher': 'AES-GCM · Шифрование на устройстве',
   'lock.encrypted': 'Зашифровано',
   'lock.masterPasswordRequired': 'Нужен мастер-пароль.',
   'lock.encryptHeading': 'Зашифровать эту заметку',

@@ -50,7 +50,7 @@ export function NoteHistoryDialog({
   return (
     <RetroDialogShell
       className="sn-modal--history"
-      describedBy="sn-history-description"
+      describedBy="sn-history-heading sn-history-description"
       initialFocusRef={closeRef}
       labelledBy="sn-history-title"
       onClose={onClose}
@@ -58,13 +58,10 @@ export function NoteHistoryDialog({
     >
       <div className="sn-history-dialog">
         <div className="sn-history-dialog__intro">
-          <h3 id="sn-history-title">
+          <h3 id="sn-history-heading">
             {t('history.heading', { title: noteTitle || t('note.untitled') })}
           </h3>
-          <p id="sn-history-description">
-            Recent edits are kept in full, older ones thin out to hourly and then daily
-            snapshots. Restoring adds a new version, so nothing is lost.
-          </p>
+          <p id="sn-history-description">{t('history.description')}</p>
         </div>
 
         {error ? (
@@ -75,12 +72,12 @@ export function NoteHistoryDialog({
 
         {isLoading ? (
           <p className="sn-history-dialog__empty" role="status">
-            Reading history…
+            {t('history.loading')}
           </p>
         ) : versions.length === 0 ? (
-          <p className="sn-history-dialog__empty">No versions retained for this note yet.</p>
+          <p className="sn-history-dialog__empty">{t('history.empty')}</p>
         ) : (
-          <ol className="sn-history-list" aria-label="Retained versions">
+          <ol className="sn-history-list" aria-label={t('history.retainedVersions')}>
             {versions.map((version) => (
               <li className="sn-history-item" data-current={version.isCurrent} key={version.opId}>
                 <div className="sn-history-item__meta">
@@ -89,7 +86,7 @@ export function NoteHistoryDialog({
                   </span>
                   <span className="sn-history-item__kind">
                     {t(changeLabelKeys[version.changeType] ?? 'history.changed')}
-                    {version.isCurrent ? ' · current' : ''}
+                    {version.isCurrent ? ` · ${t('history.current').toLocaleLowerCase(translator.locale)}` : ''}
                   </span>
                 </div>
                 <p className="sn-history-item__preview">
@@ -113,7 +110,7 @@ export function NoteHistoryDialog({
 
         <div className="sn-history-dialog__actions">
           <button onClick={onClose} ref={closeRef} type="button">
-            Close
+            {t('action.close')}
           </button>
         </div>
       </div>

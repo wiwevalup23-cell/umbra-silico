@@ -13,15 +13,10 @@ type TrashViewProps = {
   onRestore: (noteId: NoteId) => void
 }
 
-const deletedDateFormatter = new Intl.DateTimeFormat(undefined, {
+const deletedDateOptions: Intl.DateTimeFormatOptions = {
   day: '2-digit',
   month: 'short',
   year: 'numeric',
-})
-
-function formatTrashDate(updatedAt: string): string {
-  const date = new Date(updatedAt)
-  return Number.isNaN(date.getTime()) ? '--' : deletedDateFormatter.format(date)
 }
 
 export function TrashView({
@@ -31,9 +26,13 @@ export function TrashView({
   onPurge,
   onRestore,
 }: TrashViewProps) {
-  const { t } = useTranslation()
+  const { formatDateTime, plural, t } = useTranslation()
   const [notePendingPurge, setNotePendingPurge] = useState<NoteListItem | null>(null)
-  const noteCountLabel = notes.length === 1 ? '1 item' : `${notes.length} items`
+  const noteCountLabel = plural('library.noteCount', notes.length)
+
+  function formatTrashDate(updatedAt: string): string {
+    return Number.isNaN(Date.parse(updatedAt)) ? '--' : formatDateTime(updatedAt, deletedDateOptions)
+  }
 
   return (
     <>
