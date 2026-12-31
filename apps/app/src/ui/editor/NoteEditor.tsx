@@ -503,7 +503,9 @@ export function NoteEditor({
   // The editor is built once, so its accessible name and placeholder would
   // otherwise keep the locale that happened to be active at mount.
   useEffect(() => {
-    if (!editor) return
+    // Suspense can delay a commit beyond Tiptap's disposal timer. Its hook
+    // publishes the replacement on the next render. Never read the old view.
+    if (!editor || editor.isDestroyed) return
 
     editor.setOptions({
       editorProps: {
@@ -526,7 +528,7 @@ export function NoteEditor({
   }, [editor, t])
 
   useEffect(() => {
-    if (!editor || didFocusEmptyNoteRef.current || !editor.isEmpty) {
+    if (!editor || editor.isDestroyed || didFocusEmptyNoteRef.current || !editor.isEmpty) {
       return
     }
 
@@ -535,17 +537,52 @@ export function NoteEditor({
     // ref up front would make the second (real) pass see it as already done.
     const before = document.activeElement
     const focusFrame = window.requestAnimationFrame(() => {
+      if (editor.isDestroyed) return
       didFocusEmptyNoteRef.current = true
       // Do not steal a title selection or a new search while a lazy editor
       // mounts. ProseMirror starts an empty document at the first position.
       const current = document.activeElement
-      if (editor.isDestroyed || !editor.isEmpty || current?.matches('input, textarea') ||
+      if (!editor.isEmpty || current?.matches('input, textarea') ||
           (current !== before && current !== document.body)) return
       editor.view.focus()
     })
 
     return () => window.cancelAnimationFrame(focusFrame)
   }, [editor])
+
+  // The browser and ProseMirror both scroll on keyboard navigation, but
+  // neither accounts for the sticky tools covering the top of the desk.
+  useEffect(() => {
+    const desk = scrollContainerRef?.current
+    const frame = pageFrameRef.current
+    if (!desk || !frame || !editor || editor.isDestroyed) return
+    const toolbar = desk.querySelector<HTMLElement>('.sn-editor-toolbar')
+    if (!toolbar) return
+    let pending = 0
+    const reveal = () => {
+      pending = 0
+      if (editor.isDestroyed || !editor.isFocused || !desk.clientHeight) return
+      const selection = window.getSelection()
+      if (!selection?.rangeCount || !selection.isCollapsed || !frame.contains(selection.anchorNode)) return
+      const caret = selection.getRangeAt(0).getBoundingClientRect()
+      const hidden = toolbar.getBoundingClientRect().bottom + 4 - caret.top
+      if (caret.height && hidden > 0 && desk.scrollTop > 0) desk.scrollTop -= hidden
+    }
+    const schedule = () => {
+      if (!pending) pending = window.requestAnimationFrame(reveal)
+    }
+    const navigate = (event: KeyboardEvent) => {
+      if (/^(Home|End|ArrowUp|ArrowDown|PageUp|PageDown)$/.test(event.key)) schedule()
+    }
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    resize?.observe(toolbar)
+    frame.addEventListener('keydown', navigate)
+    return () => {
+      frame.removeEventListener('keydown', navigate)
+      resize?.disconnect()
+      window.cancelAnimationFrame(pending)
+    }
+  }, [editor, scrollContainerRef])
 
   useEffect(() => {
     onChangeTitleRef.current = onChangeTitle

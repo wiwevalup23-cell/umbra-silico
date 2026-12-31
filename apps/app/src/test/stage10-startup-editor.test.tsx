@@ -54,6 +54,9 @@ it.each(['en', 'ru'] as const)('shows an editable body on the first commit and s
   await act(async () => { await new Promise<number>(resolve => requestAnimationFrame(resolve)) })
   expect(document.activeElement).toBe(title)
   expect([title.selectionStart, title.selectionEnd]).toEqual([1, 4])
+  title.scrollTop = 190
+  act(() => title.blur())
+  expect(title.scrollTop).toBe(0)
   const current = open.mock.results.at(-1)!.value
   act(() => { body()!.editor.commands.insertContent('Первое слово') })
   await act(async () => { expect(await api.current!.flushPendingChanges()).toBe(true) })

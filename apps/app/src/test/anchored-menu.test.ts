@@ -58,6 +58,23 @@ describe('placing a menu that hangs off the toolbar', () => {
     expect(placement.left).toBe(12)
   })
 
+  it('moves beside the current cell when the table menu would cover it', () => {
+    const cell = { left: 410, right: 610, top: 204, bottom: 241 }
+    const placed = placeAnchoredMenu(options({ avoid: cell }))
+    expect(placed.left + placed.width <= cell.left || placed.left >= cell.right).toBe(true)
+  })
+
+  it('keeps room for the selected cell on a narrow screen and scrolls the commands', () => {
+    const cell = { left: 92, right: 205, top: 280, bottom: 320 }
+    const placed = placeAnchoredMenu(options({
+      avoid: cell, viewport: { width: 320, height: 576 },
+      contentHeight: 550, maxWidth: 440, maxHeight: 460,
+    }))
+    expect(placed.top).toBeGreaterThan(cell.bottom)
+    expect(placed.top + placed.maxHeight).toBeLessThan(576)
+    expect(placed.maxHeight).toBeGreaterThan(100)
+  })
+
   it('flips above the bar when the room below is a sliver', () => {
     // A toolbar near the bottom of a short window: 60px underneath it.
     const placement = placeAnchoredMenu(

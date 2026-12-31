@@ -104,6 +104,50 @@ function tablePanelButton(label: string): HTMLButtonElement | null {
   )
 }
 
+describe('table insertion and keyboard focus', () => {
+  it.each(['Insert', 'Table'])('closes %s and resumes editing in the selected cell', async (panel) => {
+    const { container, editor } = mountToolbar({ type: 'doc', content: [{ type: 'paragraph' }] })
+    const view = editor.view
+    // Mount the real editing surface so jsdom can track focus. It has no layout.
+    const host = view.dom.parentElement!
+    document.body.append(host)
+    view.dom.tabIndex = -1
+    cleanupTasks.push(() => host.remove())
+    view.setProps({ handleScrollToSelection: () => true })
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+    act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${panel}"]`)!.click())
+    await act(async () => {
+      tablePanelButton('Insert table')!.click()
+      await nextFrame()
+    })
+    expect(document.querySelector('.sn-editor-tools-menu')).toBeNull()
+    expect(document.activeElement).toBe(view.dom)
+    expect(editor.state.selection.$from.index(2)).toBe(0)
+    expect(editor.isActive('tableHeader')).toBe(true)
+
+    act(() => {
+      for (let count = 0; count < 2; count++) {
+        view.dom.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Tab', code: 'Tab', bubbles: true, cancelable: true,
+        }))
+      }
+      editor.commands.insertContent('Third')
+    })
+    expect(view.dom.querySelectorAll('th')[2].textContent).toBe('Third')
+    const before = editor.state.selection.from
+    openTablePanel(container)
+    expect(document.activeElement).toBe(document.getElementById('sn-editor-table-settings'))
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await nextFrame()
+    })
+    expect(document.querySelector('.sn-editor-tools-menu')).toBeNull()
+    expect(document.activeElement).toBe(view.dom)
+    expect(editor.state.selection.from).toBe(before)
+  })
+})
+
 describe('what the toolbar asks the editor on every transaction', () => {
   it('does not dry-run the table commands while the table panel is shut', () => {
     const { editor } = mountToolbar()

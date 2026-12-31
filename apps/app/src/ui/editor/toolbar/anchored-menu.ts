@@ -25,6 +25,8 @@ export type AnchoredMenuOptions = {
   align: 'end' | 'start'
   /** The control the menu belongs to; it fixes the horizontal position. */
   anchor: AnchoredMenuRect
+  /** Optional cell to keep visible while choosing table operations. */
+  avoid?: AnchoredMenuRect
   /** The row the menu hangs from. The menu clears it rather than covering it. */
   bar: AnchoredMenuRect
   /** Height the menu would take if nothing constrained it. */
@@ -60,6 +62,7 @@ const flipThreshold = 280
 export function placeAnchoredMenu({
   align,
   anchor,
+  avoid,
   bar,
   contentHeight,
   maxHeight,
@@ -69,7 +72,7 @@ export function placeAnchoredMenu({
   const width = Math.min(maxWidth, viewport.width - viewportMargin * 2)
 
   const alignedLeft = align === 'end' ? anchor.right - width : anchor.left
-  const left = Math.min(
+  let left = Math.min(
     viewport.width - width - viewportMargin,
     Math.max(viewportMargin, alignedLeft),
   )
@@ -83,17 +86,31 @@ export function placeAnchoredMenu({
   const opensAbove =
     spaceBelow < Math.min(height, flipThreshold) && spaceAbove > spaceBelow
 
-  const top = opensAbove
+  let top = opensAbove
     ? Math.max(viewportMargin, bar.top - height - barGap)
     : bar.bottom + barGap
 
-  return {
-    left,
-    maxHeight: opensAbove
-      ? Math.min(maxHeight, spaceAbove)
-      : Math.min(maxHeight, viewport.height - top - viewportMargin),
-    opensAbove,
-    top,
-    width,
+  let limit = Math.min(maxHeight, opensAbove ? spaceAbove : spaceBelow)
+  if (avoid && left < avoid.right && left + width > avoid.left
+      && top < avoid.bottom && top + Math.min(height, limit) > avoid.top) {
+    const before = avoid.left - barGap - width
+    const after = avoid.right + barGap
+    if (before >= viewportMargin) {
+      left = before
+    } else if (after + width <= viewport.width - viewportMargin) {
+      left = after
+    } else {
+      // A full-width phone menu must scroll on the roomier side of the cell.
+      const above = avoid.top - barGap - top
+      const below = viewport.height - viewportMargin - avoid.bottom - barGap
+      if (below > above && below > 0) {
+        top = avoid.bottom + barGap
+        limit = Math.min(maxHeight, below)
+      } else if (above > 0) {
+        limit = Math.min(limit, above)
+      }
+    }
   }
+
+  return { left, maxHeight: limit, opensAbove, top, width }
 }

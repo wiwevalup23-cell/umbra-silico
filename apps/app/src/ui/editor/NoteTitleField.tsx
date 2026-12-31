@@ -25,5 +25,10 @@ export function NoteTitleField(props: ComponentProps<'textarea'>) {
     return () => observer?.disconnect()
   }, [props.value])
 
-  return <textarea {...props} ref={ref} rows={1} />
+  return <textarea {...props} ref={ref} rows={1} onBlur={event => {
+    // Preserve the selection and the autosave callback on the original control.
+    event.currentTarget.scrollTop = 0
+    event.currentTarget.scrollLeft = 0
+    props.onBlur?.(event)
+  }} />
 }

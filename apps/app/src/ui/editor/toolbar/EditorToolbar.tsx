@@ -74,6 +74,7 @@ type AnchoredMenuBinding = {
   menuRef: RefObject<HTMLElement | null>
   /** Which menu is open, or `null` for none. Changing it re-places. */
   openKey: string | null
+  tableEditor?: Editor | null
 }
 
 /**
@@ -92,6 +93,7 @@ function useAnchoredMenu({
   maxWidth,
   menuRef,
   openKey,
+  tableEditor,
 }: AnchoredMenuBinding): CSSProperties | null {
   const [style, setStyle] = useState<CSSProperties | null>(null)
 
@@ -109,17 +111,23 @@ function useAnchoredMenu({
       }
 
       const anchorRect = anchor.getBoundingClientRect()
+      const node = tableEditor?.view.domAtPos(tableEditor.state.selection.from).node
+      const cell = (node instanceof Element ? node : node?.parentElement)?.closest('td, th')
+      const tabBar = cell ? document.querySelector('.sn-tab-bar')?.getBoundingClientRect() : null
+      const mobile = tabBar && tabBar.height > 0
       const placement = placeAnchoredMenu({
         align,
         anchor: anchorRect,
+        avoid: cell?.getBoundingClientRect(),
         bar: barRef.current?.getBoundingClientRect() ?? anchorRect,
         contentHeight: menuRef.current?.scrollHeight ?? heightCap,
         maxHeight: Math.min(heightCap, window.innerHeight * 0.72),
-        maxWidth,
-        viewport: { height: window.innerHeight, width: window.innerWidth },
+        maxWidth: mobile ? window.innerWidth : maxWidth,
+        viewport: { height: mobile ? tabBar.top : window.innerHeight, width: window.innerWidth },
       })
 
       setStyle({
+        ...(tableEditor && { '--sn-cell-menu-top': `${placement.top}px` }),
         left: placement.left,
         maxHeight: placement.maxHeight,
         top: placement.top,
@@ -137,7 +145,7 @@ function useAnchoredMenu({
       window.removeEventListener('resize', place)
       document.removeEventListener('scroll', place, true)
     }
-  }, [align, anchorRef, barRef, heightCap, maxWidth, menuRef, openKey])
+  }, [align, anchorRef, barRef, heightCap, maxWidth, menuRef, openKey, tableEditor])
 
   return style
 }
@@ -276,7 +284,9 @@ export function EditorToolbar({
         setIsHighlightMenuOpen(false)
         setOpenPanel(null)
 
-        if (trigger) {
+        if (openPanel === 'table' && editor?.isActive('table')) {
+          editor.commands.focus(undefined, { scrollIntoView: false })
+        } else if (trigger) {
           window.requestAnimationFrame(() => trigger.focus())
         }
       }
@@ -289,7 +299,7 @@ export function EditorToolbar({
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isHighlightMenuOpen, openPanel])
+  }, [editor, isHighlightMenuOpen, openPanel])
 
   const toolsMenuStyle = useAnchoredMenu({
     align: 'start',
@@ -299,6 +309,7 @@ export function EditorToolbar({
     maxWidth: 440,
     menuRef: toolsMenuRef,
     openKey: openPanel,
+    tableEditor: openPanel === 'table' && toolbarState.isTable ? editor : null,
   })
 
   const highlightMenuStyle = useAnchoredMenu({
@@ -324,6 +335,13 @@ export function EditorToolbar({
       toolsMenuRef.current?.focus()
     }
   }, [isToolsMenuVisible, openPanel])
+
+  function insertTable() {
+    // Tiptap selects the first cell as part of the insertion transaction.
+    if (editor?.chain().focus().insertTable({ cols: 3, rows: 3, withHeaderRow: true }).run()) {
+      setOpenPanel(null)
+    }
+  }
 
   function toggleToolsPanel(panel: EditorToolsPanel) {
     panelTriggerRef.current = document.querySelector<HTMLElement>(
@@ -885,13 +903,7 @@ export function EditorToolbar({
                   disabled={!editor || toolbarState.isTable}
                   icon={<CompassIcon name="table" />}
                   label={t('editor.insertTable')}
-                  onPress={() =>
-                    editor
-                      ?.chain()
-                      .focus()
-                      .insertTable({ cols: 3, rows: 3, withHeaderRow: true })
-                      .run()
-                  }
+                  onPress={insertTable}
                 />
                 <MenuButton
                   disabled={!editor}
@@ -1000,7 +1012,7 @@ export function EditorToolbar({
 
         {openPanel === 'table' ? createPortal(
           <div
-            className="sn-editor-tools-menu sn-editor-tools-menu--floating sn-menu"
+            className={`sn-editor-tools-menu sn-editor-tools-menu--floating sn-menu${toolbarState.isTable ? ' sn-editor-tools-menu--cell' : ''}`}
             id={editorToolsPanelIds.table}
             ref={toolsMenuRef}
             role="menu"
@@ -1090,13 +1102,7 @@ export function EditorToolbar({
                   disabled={!editor || toolbarState.isTable}
                   icon={<CompassIcon name="table" />}
                   label={t('editor.insertTable')}
-                  onPress={() =>
-                    editor
-                      ?.chain()
-                      .focus()
-                      .insertTable({ cols: 3, rows: 3, withHeaderRow: true })
-                      .run()
-                  }
+                  onPress={insertTable}
                 />
                 <MenuButton
                   disabled={!editor || !toolbarState.canDeleteTable}
