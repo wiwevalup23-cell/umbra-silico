@@ -27,6 +27,8 @@ export type EditorShellProps = {
    * that element moves under it; without one it simply stops following scroll.
    */
   scrollContainerRef?: RefObject<HTMLElement | null>
+  readingPositions?: Map<NoteId, number>
+  narrow?: boolean
 }
 
 /**
@@ -49,6 +51,8 @@ export function EditorShell({
   onImportImage = null,
   onSaveError = null,
   scrollContainerRef,
+  readingPositions,
+  narrow = false,
 }: EditorShellProps) {
   const { t } = useTranslation()
 
@@ -65,6 +69,8 @@ export function EditorShell({
         onImportImage={onImportImage}
         onSaveError={onSaveError}
         scrollContainerRef={scrollContainerRef}
+        readingPositions={readingPositions}
+        narrow={narrow}
       />
     </article>
   )

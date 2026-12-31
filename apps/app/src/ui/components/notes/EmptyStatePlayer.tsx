@@ -5,6 +5,7 @@ import { useTranslation } from '@/ui/i18n/use-translation'
 type EmptyStatePlayerProps = {
   isCreatingNote?: boolean
   onCreateNote: () => void
+  onPrepareEditor?: () => void
   pendingOperations: number
   syncStatus: string
 }
@@ -12,6 +13,7 @@ type EmptyStatePlayerProps = {
 export function EmptyStatePlayer({
   isCreatingNote = false,
   onCreateNote,
+  onPrepareEditor,
 }: EmptyStatePlayerProps) {
   const { t } = useTranslation()
   const [isPointerInside, setIsPointerInside] = useState(false)
@@ -67,6 +69,8 @@ export function EmptyStatePlayer({
         aria-label={t('player.createNote')}
         className="sn-empty-player__hotspot sn-empty-player__hotspot--play"
         disabled={isCreatingNote}
+        onFocus={onPrepareEditor}
+        onPointerEnter={onPrepareEditor}
         onClick={onCreateNote}
         title={t('player.createNote')}
         type="button"

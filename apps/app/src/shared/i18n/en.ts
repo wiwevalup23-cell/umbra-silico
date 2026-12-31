@@ -50,6 +50,8 @@ export const en = {
   'library.deleteFolder': 'Delete folder',
   'library.emptyTitle': 'No notes yet',
   'library.emptyBody': 'Your local library is ready for its first page.',
+  'editor.creating': 'Creating note…',
+  'editor.loading': 'Opening note…',
   'library.newBlankNote': 'New blank note',
   'library.browseTemplates': 'Browse templates',
   'library.startWithNote': 'Start with a note',

@@ -14,6 +14,7 @@ import type { NoteDocument } from '@/shared/contracts/document'
 import type { ImageSourceResolver } from '@/shared/contracts/image'
 import type { NoteId, PlaintextLocalNote } from '@/shared/contracts/note'
 import { BlockHandle } from './BlockHandle'
+import { useReadingPosition } from './use-reading-position'
 import { NoteTitleField } from './NoteTitleField'
 import { getCurrentTopLevelBlockRange } from './block-actions'
 import {
@@ -96,6 +97,8 @@ export type NoteEditorProps = {
   onSaveError?: ((failure: EditorSaveFailure) => void) | null
   /** The workspace element that scrolls; see `EditorShellProps`. */
   scrollContainerRef?: RefObject<HTMLElement | null>
+  readingPositions?: Map<NoteId, number>
+  narrow?: boolean
 }
 
 type DocumentAutosavePayload = {
@@ -136,6 +139,8 @@ export function NoteEditor({
   onImportImage = null,
   onSaveError = null,
   scrollContainerRef,
+  readingPositions,
+  narrow = false,
 }: NoteEditorProps) {
   const { t } = useTranslation()
   const [titleDraft, setTitleDraft] = useState(note.title)
@@ -162,6 +167,7 @@ export function NoteEditor({
   // The page frame is the block handle's origin for positioning and the target
   // for block drops. Handing over the element beats having the handle look for
   // it by the class name this component happens to render.
+  const paperRef = useRef<HTMLDivElement>(null)
   const pageFrameRef = useRef<HTMLDivElement>(null)
   const insertImageFilesRef = useRef<
     ((files: File[], dropPos: number | null) => Promise<void>) | null
@@ -309,6 +315,8 @@ export function NoteEditor({
       })
     },
   })
+  useReadingPosition(note.id, readingPositions, scrollContainerRef, paperRef, narrow,
+    !!editor && !editor.isDestroyed)
   const isEditorFocused = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => currentEditor?.isFocused ?? false,
@@ -903,7 +911,7 @@ export function NoteEditor({
       ) : null}
 
       <ImageSourceContext.Provider value={imageResolver}>
-        <div className="sn-editor-paper sn-editor-paper--editable">
+        <div className="sn-editor-paper sn-editor-paper--editable" ref={paperRef}>
           <h1 className="sn-print-note-title">
             {normalizeTitle(titleDraft) || t('note.untitled')}
           </h1>

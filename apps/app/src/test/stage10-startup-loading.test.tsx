@@ -121,6 +121,9 @@ it('starts the visible mobile library immediately even when the initial document
   expect(host.querySelector('.sn-note-list-shell')).toBeTruthy()
   expect(host.querySelector('.sn-empty-player')).toBeNull()
   expect(host.querySelector('.sn-editor-panel')?.getAttribute('aria-busy')).toBe('true')
+  expect(host.querySelector('.sn-editor-loading .sn-editor-paper-sheet')).toBeTruthy()
+  expect(host.querySelector('.sn-editor-loading [contenteditable]')).toBeNull()
+  expect(host.querySelector('.sn-editor-loading [role=status]')).toBeTruthy()
   expect(list).toHaveBeenCalledTimes(1)
 })
 

@@ -6306,6 +6306,28 @@ textarea.sn-editor-title-input:focus-visible {
   min-height: 0;
 }
 
+.sn-editor-loading .sn-pending-heading {
+  min-height: 78px;
+  border-bottom: 1px solid var(--sn-line);
+}
+
+.sn-pending-tools {
+  min-height: 52px;
+  border-bottom: 1px solid var(--sn-line);
+  background: var(--sn-surface);
+}
+
+.sn-pending-message {
+  padding: var(--sn-space-6);
+  color: var(--sn-muted);
+  font: var(--sn-type-body);
+}
+
+@media screen and (max-height: 500px) {
+  .sn-editor-loading .sn-pending-heading { min-height: 52px; }
+  .sn-pending-tools { min-height: 44px; }
+}
+
 /* Language picker --------------------------------------------------------- */
 
 .sn-language-options {

@@ -43,6 +43,8 @@ export const ru: Dictionary = {
   'library.deleteFolder': 'Удалить папку',
   'library.emptyTitle': 'Заметок пока нет',
   'library.emptyBody': 'Локальная библиотека ждёт первую страницу.',
+  'editor.creating': 'Создаём заметку…',
+  'editor.loading': 'Открываем заметку…',
   'library.newBlankNote': 'Новая пустая заметка',
   'library.browseTemplates': 'Выбрать шаблон',
   'library.startWithNote': 'Начните с заметки',

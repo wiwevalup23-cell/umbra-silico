@@ -41,9 +41,16 @@ function createEditorLoader() {
   // The bundler caches module bytes. Readiness, pending imports and rejected
   // lazy components belong to this React root only.
   let prepared: Awaited<ReturnType<typeof loadEditor>> | undefined
-  const LazyEditor = lazy(async () => ({ default: (await loadEditor()).EditorShell }))
+  let pending: ReturnType<typeof loadEditor> | undefined
+  function prepare() {
+    return pending ??= loadEditor().catch(error => {
+      pending = undefined
+      throw error
+    })
+  }
+  const LazyEditor = lazy(async () => ({ default: (await prepare()).EditorShell }))
   return {
-    async preload() { prepared = await loadEditor() },
+    async preload() { prepared = await prepare() },
     surface: () => prepared?.EditorShell ?? LazyEditor,
   }
 }
@@ -102,11 +109,31 @@ function StartupSurface({ onReady }: { onReady: () => () => void }) {
   return null
 }
 
+function PendingSheet({ creating }: { creating: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="sn-editor-shell sn-editor-loading">
+      <div className="sn-editor-paper-sheet">
+        <div className="sn-pending-heading" aria-hidden="true" />
+        <div className="sn-pending-tools" aria-hidden="true" />
+        <span className="sn-pending-message" role="status">
+          {t(creating ? 'editor.creating' : 'editor.loading')}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function AppWorkspace() {
   const rootLoader = useContext(EditorLoaderContext)
   // Keep the fallback above Suspense even when embedding a workspace directly.
   const [editorLoader] = useState(() => rootLoader ?? createEditorLoader())
   const { t } = useTranslation()
+  const [readingPositions] = useState(() => new Map<NoteId, number>())
+  const prepareEditor = useCallback(() => {
+    // A failed hint can be retried by the actual editor load.
+    void editorLoader.preload().catch(() => undefined)
+  }, [editorLoader])
   const layout = useWorkspaceLayout()
   const { close: closeOverlay, open: openOverlay, toggle: toggleOverlay } = useOverlayActions()
   const [libraryMode, setLibraryMode] = useState<LibraryMode>('notes')
@@ -159,14 +186,19 @@ export function AppWorkspace() {
   const selectedNoteId = notesViewModel.activeNoteId
   const firstNoteId = notesViewModel.notes[0]?.id ?? null
   const loadedNote = activeNoteViewModel.note
-  const activeNote = isHomeView || libraryMode === 'trash' || (opening && loadedNote?.deletedAt)
+  const creating = isCreatingNote || (!!pendingCreatedNoteId && isHomeView && pendingCreatedNoteId === selectedNoteId)
+  const activeNote = creating || isHomeView || libraryMode === 'trash' || loadedNote?.id !== selectedNoteId ||
+    (opening && loadedNote?.deletedAt)
     ? null : loadedNote
   // An unresolved selection is not an empty library. Avoid mounting the
   // decorative player (including its bitmap and SVG) on the way to a note.
   // The library and global create command stay available during the read.
-  const awaitingDocument = !activeNote && !isHomeView && libraryMode === 'notes' && (
+  const awaitingDocument = creating || (!activeNote && !isHomeView && libraryMode === 'notes' && (
     deferList || (selectedNoteId ? activeNoteViewModel.isLoading : notesViewModel.isLoading || !!firstNoteId)
-  )
+  ))
+  useLayoutEffect(() => {
+    if (loadedNote?.isLocked || loadedNote?.deletedAt) readingPositions.delete(loadedNote.id)
+  }, [loadedNote, readingPositions])
   const chatViewModel = useChatViewModel(activeNote, activeNoteViewModel.updateDocument)
 
   useEffect(() => {
@@ -295,6 +327,7 @@ export function AppWorkspace() {
         if (creatingNoteRef.current) return
 
         creatingNoteRef.current = true
+        prepareEditor()
         setIsCreatingNote(true)
         setLibraryMode('notes')
         layout.collapseInspector()
@@ -316,12 +349,13 @@ export function AppWorkspace() {
           })
       })
     },
-    [closeOverlay, foldersViewModel.activeFolderId, layout, notesViewModel, runWithSavedEditor, setMobileTab],
+    [closeOverlay, foldersViewModel.activeFolderId, layout, notesViewModel, prepareEditor, runWithSavedEditor, setMobileTab],
   )
 
   const handleSelectNote = useCallback(
     (noteId: NoteId) => {
       const openTarget = () => {
+        if (searchQuery.trim()) readingPositions.delete(noteId)
         setLibraryMode('notes')
         setIsHomeView(false)
         setMobileTab('editor')
@@ -335,7 +369,7 @@ export function AppWorkspace() {
 
       runWithSavedEditor(openTarget)
     },
-    [isHomeView, libraryMode, notesViewModel, runWithSavedEditor, selectedNoteId, setMobileTab],
+    [isHomeView, libraryMode, notesViewModel, readingPositions, runWithSavedEditor, searchQuery, selectedNoteId, setMobileTab],
   )
 
   const handleOpenHome = useCallback(() => {
@@ -492,6 +526,8 @@ export function AppWorkspace() {
               aria-label={t('shell.createNote')}
               disabled={isCreatingNote}
               legacyIcon="plus"
+              onFocus={prepareEditor}
+              onPointerEnter={prepareEditor}
               onClick={() => handleCreateNote()}
               size="large"
               title={t('shell.createNote')}
@@ -609,6 +645,7 @@ export function AppWorkspace() {
                   onDeleteNote={(noteId) => {
                     const trashNote = () => {
                       void noteLocation.trash(noteId).then((success) => {
+                        if (success) readingPositions.delete(noteId)
                         if (success && notesViewModel.activeNoteId === noteId) {
                           notesViewModel.selectNote(null)
                         }
@@ -661,12 +698,13 @@ export function AppWorkspace() {
             className="sn-editor-panel"
             ref={editorPanelRef}
           >
-            <Suspense fallback={<div className="sn-editor-loading" aria-hidden="true" />}>
+            <Suspense fallback={<PendingSheet creating={creating} />}>
             {awaitingDocument ? (
-              <div className="sn-editor-loading" aria-hidden="true" />
+              <PendingSheet creating={creating} />
             ) : !activeNote ? (
               <EmptyWorkspaceState
                 isCreatingNote={isCreatingNote}
+                onPrepareEditor={prepareEditor}
                 onBrowseTemplates={() => openOverlay({ kind: 'templates' })}
                 onCreateNote={handleCreateNote}
                 pendingOperations={visiblePendingOperations}
@@ -705,6 +743,8 @@ export function AppWorkspace() {
                 editorApiRef={editorApiRef}
                 imageResolver={noteImagesViewModel.resolver}
                 scrollContainerRef={editorPanelRef}
+                readingPositions={readingPositions}
+                narrow={isNarrow}
                 note={activeNote}
                 openSession={activeNoteViewModel.openEditorSession}
                 onChangeDocument={activeNoteViewModel.updateDocument}
@@ -726,7 +766,7 @@ export function AppWorkspace() {
               type="button"
             >
               <UiIcon name="panelRight" />
-              <span>{t(activeNote ? 'shell.info' : 'shell.details')}</span>
+              <span>{t(activeNote || (awaitingDocument && selectedNoteId) ? 'shell.info' : 'shell.details')}</span>
             </button>
           ) : (
             <aside className="sn-inspector-panel">

@@ -6,6 +6,7 @@ type EmptyWorkspaceStateProps = {
   isCreatingNote?: boolean
   onBrowseTemplates?: () => void
   onCreateNote: () => void
+  onPrepareEditor?: () => void
   pendingOperations: number
   syncStatus: string
 }
@@ -22,6 +23,7 @@ export function EmptyWorkspaceState({
   isCreatingNote = false,
   onBrowseTemplates,
   onCreateNote,
+  onPrepareEditor,
   pendingOperations,
   syncStatus,
 }: EmptyWorkspaceStateProps) {
@@ -36,6 +38,7 @@ export function EmptyWorkspaceState({
       <EmptyStatePlayer
         isCreatingNote={isCreatingNote}
         onCreateNote={onCreateNote}
+        onPrepareEditor={onPrepareEditor}
         pendingOperations={pendingOperations}
         syncStatus={syncStatus}
       />
@@ -50,6 +53,8 @@ export function EmptyWorkspaceState({
         <button
           className="sn-empty-actions__primary"
           disabled={isCreatingNote}
+          onFocus={onPrepareEditor}
+          onPointerEnter={onPrepareEditor}
           onClick={onCreateNote}
           type="button"
         >
