@@ -1,0 +1,787 @@
+{
+  "commit": "96273edd74704bb9de96eb8788c6a3de5380ae7b",
+  "applicationTree": "3d577fea8e2019772d88f8c8eb4a463651dbd585",
+  "indexSha256": "8048a14dcdf04f36bca46b084b21602aa5395cb3890640820a1320c905913a93",
+  "browser": "131.0.6778.33",
+  "date": "2026-12-31",
+  "coverage": {
+    "vitest": {
+      "command": "npm run test:run -- --maxWorkers=2",
+      "tests": 801,
+      "files": 93,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 757.85
+    },
+    "list": 4,
+    "pwa": 6,
+    "chat": 4,
+    "native": "stage9-native.py"
+  },
+  "workflows": {
+    "desktop": {
+      "viewport": [
+        1440,
+        900
+      ],
+      "locale": "ru",
+      "theme": "platinum",
+      "cpuQuotaPercentOneCore": 80,
+      "n": 1,
+      "transitions": {
+        "first-note": {
+          "toEditorMs": 3407,
+          "toBodyFocusMs": 3697
+        },
+        "dirty-to-new": {
+          "toEditorMs": 839,
+          "toBodyFocusMs": 943
+        },
+        "switch-back": {
+          "toEditorMs": 634,
+          "toBodyFocusMs": null
+        },
+        "palette-to-note": {
+          "toEditorMs": 290,
+          "toBodyFocusMs": null
+        },
+        "long-to-short": {
+          "toEditorMs": 517,
+          "toBodyFocusMs": null
+        },
+        "back-to-long": {
+          "toEditorMs": 545,
+          "toBodyFocusMs": null
+        }
+      }
+    },
+    "phone": {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "crt",
+      "cpuQuotaPercentOneCore": 80,
+      "n": 1,
+      "transitions": {
+        "first-note": {
+          "toEditorMs": 1502,
+          "toBodyFocusMs": 1635
+        },
+        "dirty-to-new": {
+          "toEditorMs": 535,
+          "toBodyFocusMs": 566
+        },
+        "switch-back": {
+          "toEditorMs": 256,
+          "toBodyFocusMs": null
+        },
+        "palette-to-note": {
+          "toEditorMs": 223,
+          "toBodyFocusMs": null
+        },
+        "long-to-short": {
+          "toEditorMs": 283,
+          "toBodyFocusMs": null
+        },
+        "back-to-long": {
+          "toEditorMs": 269,
+          "toBodyFocusMs": null
+        }
+      }
+    },
+    "tablet": {
+      "viewport": [
+        820,
+        1000
+      ],
+      "locale": "ru",
+      "theme": "crt",
+      "cpuQuotaPercentOneCore": 80,
+      "n": 1,
+      "transitions": {
+        "create": {
+          "toEditorMs": 1841,
+          "toBodyFocusMs": 1858
+        }
+      }
+    },
+    "compact": {
+      "viewport": [
+        320,
+        640
+      ],
+      "locale": "en",
+      "theme": "platinum",
+      "cpuQuotaPercentOneCore": 73,
+      "n": 1,
+      "transitions": {
+        "create": {
+          "toEditorMs": 2676,
+          "toBodyFocusMs": 2737
+        }
+      }
+    }
+  },
+  "switchFilmMs": [
+    [
+      "confirm-switch-00.jpg",
+      0
+    ],
+    [
+      "confirm-switch-01.jpg",
+      245
+    ],
+    [
+      "confirm-switch-02.jpg",
+      887
+    ],
+    [
+      "confirm-switch-03.jpg",
+      973
+    ],
+    [
+      "confirm-switch-04.jpg",
+      1411
+    ]
+  ],
+  "caret": {
+    "caret-at-home": {
+      "caret": [
+        414.03125,
+        90.03125,
+        116.03125
+      ],
+      "textAtStart": "Я вижу начало\n\nАбзац 01. Текст заме",
+      "toolbarBottom": 168,
+      "underPointer": "",
+      "insideEditor": false,
+      "coveredByMenu": false,
+      "scroll": 241,
+      "offset": 0,
+      "focus": true
+    },
+    "caret-after-typing": {
+      "caret": [
+        470.296875,
+        90.03125,
+        116.03125
+      ],
+      "textAtStart": "ТЕСТ Я вижу начало\n\nАбзац 01. Текст",
+      "toolbarBottom": 168,
+      "underPointer": "",
+      "insideEditor": false,
+      "coveredByMenu": false,
+      "scroll": 241,
+      "offset": 5,
+      "focus": true
+    },
+    "caret-table": {
+      "caret": [
+        1127.03125,
+        363.03125,
+        389.03125
+      ],
+      "textAtStart": "Первый\n\n\t\n\nВторой столбец\n\n\t\n\nТрети",
+      "toolbarBottom": 272.03125,
+      "underPointer": "sn-editor-tools-menu sn-editor-tools-menu--floating sn-menu",
+      "insideEditor": false,
+      "coveredByMenu": true,
+      "scroll": 0,
+      "offset": 14,
+      "focus": true
+    },
+    "after-esc": {
+      "caret": [
+        1127.03125,
+        363.03125,
+        389.03125
+      ],
+      "textAtStart": "Первый\n\n\t\n\nВторой столбец\n\n\t\n\nТрети",
+      "toolbarBottom": 272.03125,
+      "underPointer": "",
+      "insideEditor": true,
+      "coveredByMenu": false,
+      "scroll": 0,
+      "offset": 14,
+      "focus": false
+    }
+  },
+  "longTitleLengthClientHeightScrollHeightScrollTop": {
+    "desktop": [
+      186,
+      76,
+      270,
+      194
+    ],
+    "phone": [
+      168,
+      61,
+      396,
+      335
+    ]
+  },
+  "list": {
+    "viewport": [
+      1280,
+      760
+    ],
+    "count": 1000,
+    "wheelDeltasPx": [
+      85,
+      105,
+      140,
+      300,
+      480,
+      720,
+      1150,
+      1450,
+      1720,
+      2250,
+      2000,
+      1700,
+      1560,
+      1250,
+      850,
+      480,
+      120,
+      -450,
+      -1150,
+      -1600,
+      -100
+    ],
+    "samples": 137,
+    "blankSamples": 11,
+    "durationMs": 6278,
+    "maxIntervalMs": 255,
+    "peakRows": 24,
+    "noDarkGlyphFrames": 8,
+    "frameTimesAndDarkSamples": [
+      [
+        0,
+        1082
+      ],
+      [
+        526,
+        1111
+      ],
+      [
+        647,
+        1115
+      ],
+      [
+        816,
+        1120
+      ],
+      [
+        909,
+        1123
+      ],
+      [
+        1176,
+        1060
+      ],
+      [
+        1358,
+        1047
+      ],
+      [
+        1602,
+        1047
+      ],
+      [
+        1917,
+        1017
+      ],
+      [
+        2139,
+        1017
+      ],
+      [
+        2355,
+        941
+      ],
+      [
+        2637,
+        918
+      ],
+      [
+        2883,
+        928
+      ],
+      [
+        3182,
+        919
+      ],
+      [
+        3354,
+        850
+      ],
+      [
+        3663,
+        828
+      ],
+      [
+        3978,
+        897
+      ],
+      [
+        4152,
+        0
+      ],
+      [
+        4314,
+        1047
+      ],
+      [
+        4515,
+        1036
+      ],
+      [
+        4761,
+        1041
+      ],
+      [
+        5012,
+        0
+      ],
+      [
+        5583,
+        1009
+      ],
+      [
+        5732,
+        997
+      ],
+      [
+        5841,
+        995
+      ],
+      [
+        6002,
+        0
+      ],
+      [
+        6320,
+        859
+      ],
+      [
+        6447,
+        988
+      ],
+      [
+        6588,
+        0
+      ],
+      [
+        7008,
+        1004
+      ],
+      [
+        7122,
+        982
+      ],
+      [
+        7299,
+        980
+      ],
+      [
+        7524,
+        995
+      ],
+      [
+        7649,
+        995
+      ],
+      [
+        7770,
+        0
+      ],
+      [
+        8262,
+        1028
+      ],
+      [
+        8545,
+        1023
+      ],
+      [
+        8644,
+        1004
+      ],
+      [
+        8816,
+        1108
+      ],
+      [
+        8907,
+        0
+      ],
+      [
+        9118,
+        1029
+      ],
+      [
+        9246,
+        996
+      ],
+      [
+        9532,
+        989
+      ],
+      [
+        9705,
+        0
+      ],
+      [
+        9926,
+        992
+      ],
+      [
+        10068,
+        896
+      ],
+      [
+        10188,
+        968
+      ],
+      [
+        10308,
+        0
+      ],
+      [
+        10566,
+        1050
+      ],
+      [
+        10698,
+        923
+      ],
+      [
+        10917,
+        923
+      ]
+    ],
+    "picked": "Мастерская 136",
+    "active-visible": [
+      -12286
+    ],
+    "idle-diffs": [
+      [
+        0,
+        null
+      ],
+      [
+        0,
+        null
+      ],
+      [
+        0,
+        null
+      ]
+    ]
+  },
+  "touch": {
+    "receiptAndNavigationBounds": [
+      [
+        58.0546875,
+        778,
+        331.9453125,
+        820
+      ],
+      [
+        0,
+        784,
+        390,
+        844
+      ],
+      [
+        [
+          "NOTES",
+          false,
+          "sn-operation-receipt"
+        ],
+        [
+          "EDITOR",
+          false,
+          "sn-operation-receipt"
+        ],
+        [
+          "DETAILS",
+          false,
+          "sn-operation-receipt"
+        ]
+      ]
+    ],
+    "landscapeCardHitTest": [
+      [
+        "Open Meeting notes",
+        292.671875,
+        114.390625,
+        16,
+        false,
+        {}
+      ],
+      [
+        "Open Photo position",
+        415.0625,
+        66.390625,
+        0,
+        false,
+        null
+      ],
+      [
+        null,
+        313.671875,
+        44,
+        0,
+        false,
+        "sn-tab-bar"
+      ]
+    ],
+    "image": {
+      "left-bounds": {
+        "x": 15,
+        "y": 429.890625,
+        "width": 44,
+        "height": 44
+      },
+      "left-tap": [
+        [
+          [
+            "touchstart",
+            "DIV",
+            "sn-editor-paper sn-editor-paper--editable"
+          ],
+          [
+            "click",
+            "DIV",
+            "sn-editor-paper sn-editor-paper--editable"
+          ]
+        ],
+        "sn-image-block sn-image-block--align-center sn-image-block--selected"
+      ]
+    }
+  },
+  "edit10000": {
+    "baseline": "c603711",
+    "candidate": "eaeb6fb",
+    "before": {
+      "commitToCard": {
+        "ms": [
+          63.4,
+          138.1,
+          81.3
+        ],
+        "medianMs": 81.3
+      },
+      "lastKeyToCommit": {
+        "ms": [
+          927,
+          936.8,
+          978.1
+        ],
+        "medianMs": 936.8
+      },
+      "lastKeyToCard": {
+        "ms": [
+          990.4,
+          1074.9,
+          1059.4
+        ],
+        "medianMs": 1059.4
+      },
+      "editor": {
+        "ms": [
+          7048.4,
+          10791.8,
+          12328.9
+        ],
+        "medianMs": 10791.8
+      },
+      "shell": {
+        "ms": [
+          2080.9,
+          2894.6,
+          3808.3
+        ],
+        "medianMs": 2894.6
+      }
+    },
+    "after": {
+      "commitToCard": {
+        "ms": [
+          338.3,
+          245.5,
+          228.8
+        ],
+        "medianMs": 245.5
+      },
+      "lastKeyToCommit": {
+        "ms": [
+          1113.2,
+          1122.5,
+          1123.5
+        ],
+        "medianMs": 1122.5
+      },
+      "lastKeyToCard": {
+        "ms": [
+          1451.5,
+          1368,
+          1352.3
+        ],
+        "medianMs": 1368
+      },
+      "editor": {
+        "ms": [
+          13119.8,
+          12011.2,
+          10103.8
+        ],
+        "medianMs": 12011.2
+      },
+      "shell": {
+        "ms": [
+          4060,
+          3387.4,
+          3413
+        ],
+        "medianMs": 3413
+      }
+    },
+    "orderABBA": {
+      "a1": [
+        78.2,
+        1007.3,
+        1085.5,
+        3420.1,
+        11179
+      ],
+      "b1": [
+        234.5,
+        1075.9,
+        1310.4,
+        3782.7,
+        10362.8
+      ],
+      "b2": [
+        129.0,
+        1001.2,
+        1130.2,
+        3590.8,
+        10368
+      ],
+      "a2": [
+        95.8,
+        988.9,
+        1084.7,
+        3312.2,
+        9657.1
+      ]
+    },
+    "fieldsABBA": [
+      "commitToCardMs",
+      "lastKeyToCommitMs",
+      "lastKeyToCardMs",
+      "shellMs",
+      "editorMs"
+    ]
+  },
+  "control1000": {
+    "baseline": "bd3ac4f",
+    "candidate": "c603711",
+    "pairs": 4,
+    "ms": {
+      "entryEnd": {
+        "before": 265.5,
+        "after": 253.0,
+        "medianDiff": -12.5,
+        "pairedDelta": [
+          24,
+          8,
+          66,
+          -72
+        ]
+      },
+      "dbChunkStart": {
+        "before": 1109.5,
+        "after": 1308.0,
+        "medianDiff": 198.5,
+        "pairedDelta": [
+          -420,
+          10,
+          457,
+          -96
+        ]
+      },
+      "dbChunkEnd": {
+        "before": 1370.0,
+        "after": 1691.5,
+        "medianDiff": 321.5,
+        "pairedDelta": [
+          -448,
+          -9,
+          700,
+          -49
+        ]
+      },
+      "firstImagesGetAll": {
+        "before": 2827.5,
+        "after": 2888.0,
+        "medianDiff": 60.5,
+        "pairedDelta": [
+          -520,
+          224,
+          447,
+          -694
+        ]
+      },
+      "firstImagesGetAllToShell": {
+        "before": 113.8,
+        "after": 121.5,
+        "medianDiff": 7.7,
+        "pairedDelta": [
+          -152.8,
+          167.6,
+          11.0,
+          4.5
+        ]
+      },
+      "shell": {
+        "before": 2909.7,
+        "after": 2983.7,
+        "medianDiff": 74.0,
+        "pairedDelta": [
+          -672.8,
+          391.6,
+          458.0,
+          -689.5
+        ]
+      },
+      "shellToEditor": {
+        "before": 6830.7,
+        "after": 3652.0,
+        "medianDiff": -3178.7,
+        "pairedDelta": [
+          -3333.4,
+          -2433.5,
+          -3176.7,
+          -3790.3
+        ]
+      },
+      "editor": {
+        "before": 9673.6,
+        "after": 6727.3,
+        "medianDiff": -2946.3,
+        "pairedDelta": [
+          -4006.2,
+          -2041.9,
+          -2718.7,
+          -4479.8
+        ]
+      }
+    }
+  }
+}
