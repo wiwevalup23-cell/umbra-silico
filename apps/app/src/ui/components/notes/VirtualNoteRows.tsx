@@ -2,6 +2,7 @@ import {
   memo, useCallback, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
+import { flushSync } from 'react-dom'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
 import { sameHeight } from './note-row-equality'
 
@@ -19,6 +20,7 @@ type Props = {
 // doesn't have to move the window or update either spacer.
 const OVERSCAN = 8
 const RESERVE = 4
+const MAX_WHEEL_ROWS = 76
 const SCROLL_IDLE_MS = 200
 const THRESHOLD = 100
 
@@ -299,10 +301,23 @@ export function VirtualNoteRows({
     else setRange(old => ({ ...old }))
   }, [geometry, layout, notes.length, sync])
 
-  const callbacks = useRef({ sync, measure })
+  const anticipateWheel = useCallback((top: number, distance: number) => {
+    const height = viewport.current
+    if (!height || !notes.length || Math.abs(distance) < height / 2) return
+    // Cover both the current and imminent viewport. Avoid growing a bridge
+    // across an arbitrary programmatic jump or changing the saved anchor.
+    const first = layout.at(Math.max(0, top + Math.min(0, distance)))
+    const last = layout.at(top + height + Math.max(0, distance)) + 1
+    const begin = Math.max(0, first - OVERSCAN)
+    const end = Math.min(notes.length, last + OVERSCAN)
+    if (end - begin > MAX_WHEEL_ROWS) return
+    setRange(old => old.begin <= first && old.end >= last ? old : { begin, end })
+  }, [layout, notes.length])
+
+  const callbacks = useRef({ sync, measure, anticipateWheel, range, layout })
   useLayoutEffect(() => {
-    callbacks.current = { sync, measure }
-  }, [sync, measure])
+    callbacks.current = { sync, measure, anticipateWheel, range, layout }
+  }, [sync, measure, anticipateWheel, range, layout])
 
   useLayoutEffect(() => {
     const list = listRef.current ?? parent.current
@@ -312,8 +327,23 @@ export function VirtualNoteRows({
       list.removeAttribute('data-scrolling')
       idle = undefined
     }
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || !viewport.current) return
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.current : 1
+      const distance = event.deltaY * unit
+      if (Math.abs(distance) >= viewport.current / 2) {
+        callbacks.current.anticipateWheel(list.scrollTop, distance)
+      }
+    }
     const scroll = () => {
-      callbacks.current.sync(list.scrollTop)
+      const top = list.scrollTop
+      const live = callbacks.current
+      // A coalesced wheel gesture can outrun the prediction. Only block a
+      // paint when it would otherwise contain no part of the live window.
+      if (virtual && viewport.current && (live.layout.at(top) >= live.range.end ||
+          live.layout.at(top + viewport.current) < live.range.begin)) {
+        flushSync(() => live.sync(top))
+      } else live.sync(top)
       if (!virtual || !viewport.current) return
       // Programmatic scrolling may emit scrollend after every single frame.
       if (idle === undefined) list.setAttribute('data-scrolling', '')
@@ -332,6 +362,7 @@ export function VirtualNoteRows({
     const mutations = new MutationObserver(hold)
     if (virtual) {
       mutations.observe(list, { subtree: true, attributeFilter: ['aria-expanded', 'data-dragging'] })
+      list.addEventListener('wheel', wheel, { passive: true })
       list.addEventListener('focusin', hold)
       list.addEventListener('focusout', hold)
     }
@@ -357,6 +388,7 @@ export function VirtualNoteRows({
       mutations.disconnect()
       styles.disconnect()
       document.fonts?.removeEventListener?.('loadingdone', loaded)
+      list.removeEventListener('wheel', wheel)
       list.removeEventListener('focusin', hold)
       list.removeEventListener('focusout', hold)
       list.removeEventListener('scroll', scroll)

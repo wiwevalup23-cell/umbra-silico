@@ -19,6 +19,7 @@ export const ru: Dictionary = {
   'shell.mainNavigation': 'Основная навигация',
 
   // Library -----------------------------------------------------------------
+  'library.showCurrent': 'Показать текущую заметку',
   'library.notes': 'Заметки',
   'library.collapse': 'Свернуть панель заметок',
   'library.folders': 'Папки',

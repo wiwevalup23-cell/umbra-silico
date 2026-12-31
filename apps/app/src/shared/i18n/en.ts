@@ -26,6 +26,7 @@ export const en = {
   'shell.mainNavigation': 'Main navigation',
 
   // Library -----------------------------------------------------------------
+  'library.showCurrent': 'Show current note',
   'library.notes': 'Notes',
   'library.collapse': 'Collapse notes panel',
   'library.folders': 'Folders',

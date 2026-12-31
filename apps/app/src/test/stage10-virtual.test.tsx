@@ -373,3 +373,48 @@ it('does not force a row or viewport measurement on a same-position preview upda
   resize(row(0), 110)
   expect(row(0).getAttribute('data-row-id')).toBe(notes[0].id)
 })
+
+it('bridges a large wheel step by the next paint while keeping a bounded window', () => {
+  const { list, scroll, row } = setup()
+  scroll(46 * 200)
+  act(() => { list.dispatchEvent(new WheelEvent('wheel', { deltaY: 1450, bubbles: true })) })
+  expect(row(200)).toBeTruthy()
+  expect(row(231)).toBeTruthy()
+  expect(list.childElementCount).toBeLessThan(100)
+  scroll(46 * 231)
+  act(() => { list.dispatchEvent(new WheelEvent('wheel', { deltaY: -1450 })) })
+  expect(row(200)).toBeTruthy()
+  expect(row(231)).toBeTruthy()
+  expect(list.childElementCount).toBeLessThan(100)
+})
+
+it('offers an explicit keyboard target when the selected card moves above the viewport', () => {
+  let emit!: (visible: boolean) => void
+  vi.stubGlobal('IntersectionObserver', class {
+    callback: (entries: Partial<IntersectionObserverEntry>[]) => void
+    constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+      this.callback = callback
+    }
+    observe(target: Element) {
+      emit = visible => this.callback([{ target, isIntersecting: visible }])
+    }
+    disconnect() {}
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  cleanups.push(() => { act(() => root.unmount()); host.remove() })
+  act(() => root.render(<TranslationContext.Provider value={createTranslator('en')}>
+    <NoteList notes={notes} activeNoteId={notes[0].id} onCreateNote={vi.fn()}
+      onSelectNote={vi.fn()} onOpenLockedNote={vi.fn()} />
+  </TranslationContext.Provider>))
+  const card = host.querySelector<HTMLButtonElement>('.sn-note-card[aria-pressed=true]')!
+  card.scrollIntoView = vi.fn()
+  act(() => emit(false))
+  expect(card.scrollIntoView).not.toHaveBeenCalled()
+  act(() => host.querySelector<HTMLButtonElement>('.sn-show-current')!.click())
+  expect(card.scrollIntoView).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(card)
+  act(() => emit(true))
+  expect(host.querySelector('.sn-show-current')).toBeNull()
+})

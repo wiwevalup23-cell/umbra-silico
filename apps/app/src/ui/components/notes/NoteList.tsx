@@ -1,5 +1,5 @@
 import {
-  memo, useCallback, useLayoutEffect, useMemo, useRef, type DragEvent, type ReactNode,
+  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode,
 } from 'react'
 import type { FolderId } from '@/shared/contracts/folder'
 import type { NoteId, NoteListItem } from '@/shared/contracts/note'
@@ -126,6 +126,31 @@ export function NoteList({
   const hasSearch = Boolean(searchQuery.trim())
   const activeNoteHidden = hasSearch && !isSearchPending && activeNoteId !== null
     && activeNoteTitle !== undefined && !notes.some((note) => note.id === activeNoteId)
+
+  const [outside, setOutside] = useState<NoteId | null>(null)
+  useEffect(() => {
+    const list = listRef.current
+    const active = list?.querySelector<HTMLButtonElement>('.sn-note-card[aria-pressed=true]')
+    if (!list || !active || !activeNoteId || typeof IntersectionObserver === 'undefined') {
+      setOutside(null)
+      return
+    }
+    let live = true
+    const observer = new IntersectionObserver(entries => {
+      if (live) setOutside(entries.at(-1)?.isIntersecting ? null : activeNoteId)
+    }, { root: list })
+    observer.observe(active)
+    return () => {
+      live = false
+      observer.disconnect()
+    }
+  }, [activeNoteId, notes])
+
+  function showCurrent() {
+    const card = listRef.current?.querySelector<HTMLButtonElement>('.sn-note-card[aria-pressed=true]')
+    card?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    card?.focus({ preventScroll: true })
+  }
 
   function clearSearch() {
     onSearchChange?.('')
@@ -264,14 +289,18 @@ export function NoteList({
             {trashCount > 0 ? <span className="sn-library-footer__count">{trashCount}</span> : null}
           </button>
         ) : null}
-        <p
+        {outside && outside === activeNoteId && !activeNoteHidden && !isSearchPending ? (
+          <button type="button" className="sn-tool sn-show-current" onClick={showCurrent}>
+            {t('library.showCurrent')}
+          </button>
+        ) : <p
           className="sn-panel-status sn-library-footer__status"
           aria-live="polite"
           title={`${noteCountLabel} · ${t(libraryStatus.labelKey)}`}
         >
           <span className="sn-status-dot" data-tone={libraryStatus.tone} />
           <span>{noteCountLabel} · {t(libraryStatus.labelKey)}</span>
-        </p>
+        </p>}
       </footer>
     </section>
   )

@@ -6969,3 +6969,15 @@ textarea.sn-editor-title-input:focus-visible {
     border-bottom: 1px solid var(--sn-line);
   }
 }
+
+.sn-library-footer .sn-show-current {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+@media (max-width: 959px) {
+  .sn-library-footer .sn-show-current { min-height: 44px; }
+}
