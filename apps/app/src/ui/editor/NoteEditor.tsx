@@ -169,6 +169,7 @@ export function NoteEditor({
   // it by the class name this component happens to render.
   const paperRef = useRef<HTMLDivElement>(null)
   const pageFrameRef = useRef<HTMLDivElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
   const insertImageFilesRef = useRef<
     ((files: File[], dropPos: number | null) => Promise<void>) | null
   >(null)
@@ -316,7 +317,7 @@ export function NoteEditor({
     },
   })
   useReadingPosition(note.id, readingPositions, scrollContainerRef, paperRef, narrow,
-    !!editor && !editor.isDestroyed)
+    !!editor && !editor.isDestroyed, pageFrameRef)
   const isEditorFocused = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => currentEditor?.isFocused ?? false,
@@ -564,7 +565,7 @@ export function NoteEditor({
     const desk = scrollContainerRef?.current
     const frame = pageFrameRef.current
     if (!desk || !frame || !editor || editor.isDestroyed) return
-    const toolbar = desk.querySelector<HTMLElement>('.sn-editor-toolbar')
+    const toolbar = toolbarRef.current
     if (!toolbar) return
     let pending = 0
     const reveal = () => {
@@ -839,6 +840,8 @@ export function NoteEditor({
 
       <EditorToolbar
         editor={editor}
+        toolbarRef={toolbarRef}
+        mobileViewportRef={narrow ? scrollContainerRef : undefined}
         onInsertImage={canInsertImages ? openImagePicker : null}
         onOpenMath={openMathEditor}
       />

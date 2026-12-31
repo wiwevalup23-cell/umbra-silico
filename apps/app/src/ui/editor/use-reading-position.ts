@@ -9,6 +9,7 @@ export function useReadingPosition(
   paperRef: RefObject<HTMLElement | null>,
   narrow: boolean,
   ready = true,
+  pageFrameRef?: RefObject<HTMLElement | null>,
 ) {
   useLayoutEffect(() => {
     const paper = paperRef.current
@@ -42,7 +43,7 @@ export function useReadingPosition(
       if (waiting && typeof ResizeObserver !== 'undefined') {
         resize = new ResizeObserver(restore)
         resize.observe(port)
-        resize.observe(paper.querySelector('.sn-page-layout-frame') ?? paper)
+        resize.observe(pageFrameRef?.current ?? paper)
       }
       if (waiting) for (const name of intent) port.addEventListener(name, stop, { passive: true })
     } else port.scrollTop = 0
@@ -53,5 +54,5 @@ export function useReadingPosition(
       port.removeEventListener('scroll', record)
       stop()
     }
-  }, [id, positions, deskRef, paperRef, narrow, ready])
+  }, [id, positions, deskRef, paperRef, narrow, ready, pageFrameRef])
 }

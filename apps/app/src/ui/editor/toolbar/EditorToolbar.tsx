@@ -48,6 +48,8 @@ import {
 } from './controls'
 
 export type EditorToolbarProps = {
+  toolbarRef?: RefObject<HTMLDivElement | null>
+  mobileViewportRef?: RefObject<HTMLElement | null>
   editor: Editor | null
   onInsertImage?: (() => void) | null
   onOpenMath: (kind: MathKind) => void
@@ -74,6 +76,7 @@ type AnchoredMenuBinding = {
   menuRef: RefObject<HTMLElement | null>
   /** Which menu is open, or `null` for none. Changing it re-places. */
   openKey: string | null
+  mobileViewportRef?: RefObject<HTMLElement | null>
   tableEditor?: Editor | null
 }
 
@@ -94,6 +97,7 @@ function useAnchoredMenu({
   menuRef,
   openKey,
   tableEditor,
+  mobileViewportRef,
 }: AnchoredMenuBinding): CSSProperties | null {
   const [style, setStyle] = useState<CSSProperties | null>(null)
 
@@ -113,8 +117,9 @@ function useAnchoredMenu({
       const anchorRect = anchor.getBoundingClientRect()
       const node = tableEditor?.view.domAtPos(tableEditor.state.selection.from).node
       const cell = (node instanceof Element ? node : node?.parentElement)?.closest('td, th')
-      const tabBar = cell ? document.querySelector('.sn-tab-bar')?.getBoundingClientRect() : null
-      const mobile = tabBar && tabBar.height > 0
+      // The mobile editor viewport ends at the top of the navigation bar.
+      const viewport = cell ? mobileViewportRef?.current?.getBoundingClientRect() : null
+      const mobile = viewport && viewport.height > 0
       const placement = placeAnchoredMenu({
         align,
         anchor: anchorRect,
@@ -123,7 +128,7 @@ function useAnchoredMenu({
         contentHeight: menuRef.current?.scrollHeight ?? heightCap,
         maxHeight: Math.min(heightCap, window.innerHeight * 0.72),
         maxWidth: mobile ? window.innerWidth : maxWidth,
-        viewport: { height: mobile ? tabBar.top : window.innerHeight, width: window.innerWidth },
+        viewport: { height: mobile ? viewport.bottom : window.innerHeight, width: window.innerWidth },
       })
 
       setStyle({
@@ -145,13 +150,15 @@ function useAnchoredMenu({
       window.removeEventListener('resize', place)
       document.removeEventListener('scroll', place, true)
     }
-  }, [align, anchorRef, barRef, heightCap, maxWidth, menuRef, openKey, tableEditor])
+  }, [align, anchorRef, barRef, heightCap, maxWidth, menuRef, openKey, tableEditor, mobileViewportRef])
 
   return style
 }
 
 export function EditorToolbar({
   editor,
+  toolbarRef: externalToolbarRef,
+  mobileViewportRef,
   onInsertImage = null,
   onOpenMath,
 }: EditorToolbarProps) {
@@ -162,7 +169,8 @@ export function EditorToolbar({
   const [openPanel, setOpenPanel] = useState<EditorToolsPanel | null>(null)
   const highlightMenuRef = useRef<HTMLDivElement>(null)
   const highlightPanelRef = useRef<HTMLDivElement>(null)
-  const toolbarRef = useRef<HTMLDivElement>(null)
+  const ownToolbarRef = useRef<HTMLDivElement>(null)
+  const toolbarRef = externalToolbarRef ?? ownToolbarRef
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const toolsMenuRef = useRef<HTMLDivElement>(null)
   const focusedPanelRef = useRef<EditorToolsPanel | null>(null)
@@ -305,6 +313,7 @@ export function EditorToolbar({
     align: 'start',
     anchorRef: panelTriggerRef,
     barRef: toolbarRef,
+    mobileViewportRef,
     heightCap: 680,
     maxWidth: 440,
     menuRef: toolsMenuRef,
