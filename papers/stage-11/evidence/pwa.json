@@ -1,0 +1,205 @@
+{
+  "verifiedAt": "2026-12-31T13:14:33.413Z",
+  "port": 5196,
+  "pythonBinary": "python3",
+  "nodeVersion": "v24.13.1",
+  "audits": {
+    "build1Root": {
+      "totalEntries": 115,
+      "uniqueUrls": 115,
+      "duplicateCount": 0,
+      "conflictCount": 0,
+      "jpgCount": 6,
+      "indexRevision": "794000d6f1276d16b214376fa527d1df",
+      "initialStaticJs": [
+        "assets/UiIcon-D0UKy-tR.js",
+        "assets/index-RpaWIaj3.js"
+      ],
+      "initialStaticJsBytes": 536145,
+      "browserAdapter": "assets/browser-stores-Cjk1rn-u.js",
+      "initialCss": [
+        "assets/index-DWNRlIIK.css"
+      ],
+      "navigateFallback": "/index.html"
+    },
+    "build2RootUpdate": {
+      "totalEntries": 115,
+      "uniqueUrls": 115,
+      "duplicateCount": 0,
+      "conflictCount": 0,
+      "jpgCount": 6,
+      "indexRevision": "0e9a59fed4b7c40ec8e1b88822fbed44",
+      "initialStaticJs": [
+        "assets/UiIcon-D0UKy-tR.js",
+        "assets/index-RpaWIaj3.js"
+      ],
+      "initialStaticJsBytes": 536145,
+      "browserAdapter": "assets/browser-stores-Cjk1rn-u.js",
+      "initialCss": [
+        "assets/index-DWNRlIIK.css"
+      ],
+      "navigateFallback": "/index.html"
+    },
+    "subpathBuild": {
+      "totalEntries": 115,
+      "uniqueUrls": 115,
+      "duplicateCount": 0,
+      "conflictCount": 0,
+      "jpgCount": 6,
+      "indexRevision": "985e8c9398a38bb3dcbb85e55371c149",
+      "initialStaticJs": [
+        "assets/UiIcon-D0UKy-tR.js",
+        "assets/index-BSbbhzY4.js"
+      ],
+      "initialStaticJsBytes": 536212,
+      "browserAdapter": "assets/browser-stores-Claf5sd-.js",
+      "initialCss": [
+        "assets/index-Pj8-WSjo.css"
+      ],
+      "navigateFallback": "/umbra/index.html"
+    }
+  },
+  "browser": {
+    "editorFirstOfflineRu": {
+      "katexRulesBeforeOpen": 1,
+      "precache": {
+        "scope": "http://127.0.0.1:5196/",
+        "activeState": "activated",
+        "hasInstalling": false,
+        "hasWaiting": false,
+        "scriptURL": "http://127.0.0.1:5196/sw.js",
+        "hasController": true,
+        "pwaRegistered": "true",
+        "pwaOfflineReady": "true",
+        "cachesDetail": {
+          "workbox-precache-v2-http://127.0.0.1:5196/": 115
+        },
+        "precacheCount": 115,
+        "hasBrowserAdapter": true,
+        "hasDesktopAdapter": false,
+        "hasJpgInCache": true,
+        "hasEditorChunkInCache": true,
+        "hasChatChunkInCache": true,
+        "hasKatexCssInCache": true,
+        "hasKatexFontInCache": true,
+        "indexCacheEntry": "http://127.0.0.1:5196/index.html?__WB_REVISION__=794000d6f1276d16b214376fa527d1df"
+      },
+      "editorOffline": {
+        "present": true,
+        "mathmlPosition": "absolute",
+        "loadedKatexFonts": [
+          "KaTeX_Main",
+          "KaTeX_Math"
+        ],
+        "online": false
+      },
+      "jpgOfflineFetch": {
+        "status": 200,
+        "size": 11883
+      },
+      "chatOffline": {
+        "present": true,
+        "mathmlPosition": "absolute",
+        "loadedKatexFonts": [
+          "KaTeX_Main",
+          "KaTeX_Math"
+        ],
+        "online": false
+      },
+      "noteImageLoadedOffline": true,
+      "gallery": {
+        "thumbnail": true,
+        "keyboardReveal": true
+      }
+    },
+    "chatFirstOfflineEn": {
+      "katexRulesBeforeOpen": 1,
+      "precacheCount": 115,
+      "chatOffline": {
+        "present": true,
+        "mathmlPosition": "absolute",
+        "loadedKatexFonts": [
+          "KaTeX_Main",
+          "KaTeX_Math"
+        ],
+        "online": false
+      },
+      "editorOffline": {
+        "present": true,
+        "mathmlPosition": "absolute",
+        "loadedKatexFonts": [
+          "KaTeX_Main",
+          "KaTeX_Math"
+        ],
+        "online": false
+      }
+    },
+    "narrowViewportOffline": {
+      "ru": {
+        "tabBarVisible": true,
+        "keyboardQuickSwitcherOk": true,
+        "formulaOffline": {
+          "present": true,
+          "mathmlPosition": "absolute",
+          "loadedKatexFonts": [
+            "KaTeX_Main",
+            "KaTeX_Math"
+          ],
+          "online": false
+        },
+        "gallery": {
+          "thumbnail": true,
+          "keyboardReveal": true
+        }
+      },
+      "en": {
+        "tabBarVisible": true,
+        "keyboardQuickSwitcherOk": true,
+        "formulaOffline": {
+          "present": true,
+          "mathmlPosition": "absolute",
+          "loadedKatexFonts": [
+            "KaTeX_Main",
+            "KaTeX_Math"
+          ],
+          "online": false
+        },
+        "gallery": {
+          "thumbnail": true,
+          "keyboardReveal": true
+        }
+      }
+    },
+    "draftAcrossUpdate": {
+      "blockedOnWriteFailure": true,
+      "savedAfterRetry": true,
+      "reopenedOffline": true
+    },
+    "sameOriginSwUpdate": {
+      "indexCacheEntryBefore": "http://127.0.0.1:5196/index.html?__WB_REVISION__=794000d6f1276d16b214376fa527d1df",
+      "indexCacheEntryAfter": "http://127.0.0.1:5196/index.html?__WB_REVISION__=0e9a59fed4b7c40ec8e1b88822fbed44",
+      "markerBefore": null,
+      "markerAfterOffline": "v2-update-check",
+      "precacheCountAfter": 115
+    },
+    "subpathBasePathOffline": {
+      "swInfo": {
+        "scope": "http://127.0.0.1:5196/umbra/",
+        "activeState": "activated",
+        "hasController": true,
+        "scriptURL": "http://127.0.0.1:5196/umbra/sw.js",
+        "precacheCount": 115
+      },
+      "offlineState": {
+        "pathname": "/umbra/",
+        "online": false,
+        "mathmlPosition": "absolute",
+        "emblemLoaded": true,
+        "loadedKatexFonts": [
+          "KaTeX_Main",
+          "KaTeX_Math"
+        ]
+      }
+    }
+  }
+}

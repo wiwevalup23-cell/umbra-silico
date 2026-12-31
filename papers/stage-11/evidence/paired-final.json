@@ -1,0 +1,2192 @@
+{
+  "reference": "c603711 with the destroyed-editor guard",
+  "candidate": "20b368b",
+  "browser": "Chromium 131",
+  "viewport": [
+    1440,
+    900
+  ],
+  "unit": "ms",
+  "quotaPercentOfOneCPU": 62,
+  "serviceWorker": false,
+  "scenario": "stage16-paired.py, stage10 edit clock, 8 characters, offline profiles",
+  "runs": [
+    {
+      "notes": 10000,
+      "periodMs": 100,
+      "completePairs": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "interrupted": false,
+      "resourceLog": [
+        "end (68.0, 5133, 1) peak 84.0 lowMiB 4986 pauses 3 seconds 204"
+      ],
+      "mediansCompletePairs": {
+        "before": {
+          "commitToCardMs": 90.75,
+          "lastKeyToCommitMs": 858.05
+        },
+        "after": {
+          "commitToCardMs": 144.45,
+          "lastKeyToCommitMs": 906.85
+        }
+      },
+      "afterMinusBeforeMs": [
+        -90.8,
+        170.7,
+        10.0,
+        -5.9
+      ],
+      "medianPairedDifferenceMs": 2.05,
+      "samples": [
+        {
+          "variant": "before",
+          "pair": 1,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 279.5,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3607.199999988079,
+          "editorMs": 10499.900000035763,
+          "input": {
+            "keys": [
+              {
+                "start": 13708.800000011921,
+                "toInputMs": 78.89999997615814,
+                "toFrameMs": 82.39999997615814,
+                "toSecondFrameMs": 92.80000001192093
+              },
+              {
+                "start": 13890.400000035763,
+                "toInputMs": 94.39999997615814,
+                "toFrameMs": 95.59999996423721,
+                "toSecondFrameMs": 100.29999995231628
+              },
+              {
+                "start": 14044.100000023842,
+                "toInputMs": 4.5,
+                "toFrameMs": 5.5,
+                "toSecondFrameMs": 17.30000001192093
+              },
+              {
+                "start": 14107.699999988079,
+                "toInputMs": 6.900000035762787,
+                "toFrameMs": 7.900000035762787,
+                "toSecondFrameMs": 20.600000023841858
+              },
+              {
+                "start": 14174.600000023842,
+                "toInputMs": 5.599999964237213,
+                "toFrameMs": 7.199999988079071,
+                "toSecondFrameMs": 19.899999976158142
+              },
+              {
+                "start": 14240.800000011921,
+                "toInputMs": 4.899999976158142,
+                "toFrameMs": 5.899999976158142,
+                "toSecondFrameMs": 20.80000001192093
+              },
+              {
+                "start": 14305.900000035763,
+                "toInputMs": 5.199999988079071,
+                "toFrameMs": 7.199999988079071,
+                "toSecondFrameMs": 22
+              },
+              {
+                "start": 14371.199999988079,
+                "toInputMs": 5.300000011920929,
+                "toFrameMs": 7.600000023841858,
+                "toSecondFrameMs": 23.900000035762787
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0.30000001192092896
+            ],
+            "documentToJsonMs": [
+              0.30000001192092896
+            ],
+            "longTasksMs": [
+              82,
+              95,
+              67,
+              76,
+              196,
+              99,
+              99,
+              79
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 917.4000000357628,
+            "lastKeyToCommitMs": 938.8000000119209,
+            "lastKeyToPreviewMs": 1218.300000011921,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 1,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 188.7,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2711.2999999523163,
+          "editorMs": 11207.5,
+          "input": {
+            "keys": [
+              {
+                "start": 14704.099999964237,
+                "toInputMs": 98.80000001192093,
+                "toFrameMs": 102.80000001192093,
+                "toSecondFrameMs": 187.4000000357628
+              },
+              {
+                "start": 14895.399999976158,
+                "toInputMs": 196.5,
+                "toFrameMs": 197.89999997615814,
+                "toSecondFrameMs": 206.69999998807907
+              },
+              {
+                "start": 15196.899999976158,
+                "toInputMs": 96.89999997615814,
+                "toFrameMs": 98.69999998807907,
+                "toSecondFrameMs": 101.19999998807907
+              },
+              {
+                "start": 15354.699999988079,
+                "toInputMs": 35.89999997615814,
+                "toFrameMs": 37.5,
+                "toSecondFrameMs": 43.09999996423721
+              },
+              {
+                "start": 15451.899999976158,
+                "toInputMs": 36.89999997615814,
+                "toFrameMs": 38.39999997615814,
+                "toSecondFrameMs": 44.30000001192093
+              },
+              {
+                "start": 15550,
+                "toInputMs": 7.099999964237213,
+                "toFrameMs": 8.399999976158142,
+                "toSecondFrameMs": 40.39999997615814
+              },
+              {
+                "start": 15617.599999964237,
+                "toInputMs": 8.900000035762787,
+                "toFrameMs": 14.800000011920929,
+                "toSecondFrameMs": 71.19999998807907
+              },
+              {
+                "start": 15695,
+                "toInputMs": 8.199999988079071,
+                "toFrameMs": 10,
+                "toSecondFrameMs": 95.09999996423721
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.6000000238418579
+            ],
+            "longTasksMs": [
+              104,
+              72,
+              198,
+              99,
+              61,
+              70,
+              110,
+              90,
+              98,
+              97,
+              95
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 916.0999999642372,
+            "lastKeyToCommitMs": 1016.5999999642372,
+            "lastKeyToPreviewMs": 1205.2999999523163,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 2,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 186.7,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2999,
+          "editorMs": 9195.599999964237,
+          "input": {
+            "keys": [
+              {
+                "start": 13086.699999988079,
+                "toInputMs": 28.69999998807907,
+                "toFrameMs": 30.899999976158142,
+                "toSecondFrameMs": 94.69999998807907
+              },
+              {
+                "start": 13187.099999964237,
+                "toInputMs": 103.60000002384186,
+                "toFrameMs": 105.5,
+                "toSecondFrameMs": 193.10000002384186
+              },
+              {
+                "start": 13387.5,
+                "toInputMs": 96.5,
+                "toFrameMs": 99.09999996423721,
+                "toSecondFrameMs": 192.39999997615814
+              },
+              {
+                "start": 13585.299999952316,
+                "toInputMs": 6.200000047683716,
+                "toFrameMs": 7.700000047683716,
+                "toSecondFrameMs": 19.900000035762787
+              },
+              {
+                "start": 13650.399999976158,
+                "toInputMs": 29.399999976158142,
+                "toFrameMs": 30.399999976158142,
+                "toSecondFrameMs": 33.80000001192093
+              },
+              {
+                "start": 13741.099999964237,
+                "toInputMs": 6.800000011920929,
+                "toFrameMs": 8.400000035762787,
+                "toSecondFrameMs": 14.100000023841858
+              },
+              {
+                "start": 13809.299999952316,
+                "toInputMs": 7,
+                "toFrameMs": 13.400000035762787,
+                "toSecondFrameMs": 71.30000001192093
+              },
+              {
+                "start": 13883.799999952316,
+                "toInputMs": 6.300000011920929,
+                "toFrameMs": 7.700000047683716,
+                "toSecondFrameMs": 21.30000001192093
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.5
+            ],
+            "longTasksMs": [
+              55,
+              105,
+              98,
+              86,
+              77,
+              101,
+              78
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 842,
+            "lastKeyToCommitMs": 918.7000000476837,
+            "lastKeyToPreviewMs": 1105.4000000357628,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 2,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 16.0,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3008.600000023842,
+          "editorMs": 9721,
+          "input": {
+            "keys": [
+              {
+                "start": 13800.899999976158,
+                "toInputMs": 110.5,
+                "toFrameMs": 116,
+                "toSecondFrameMs": 202.5
+              },
+              {
+                "start": 14098.100000023842,
+                "toInputMs": 107.79999995231628,
+                "toFrameMs": 203.89999997615814,
+                "toSecondFrameMs": 301.5
+              },
+              {
+                "start": 14404.300000011921,
+                "toInputMs": 97.39999997615814,
+                "toFrameMs": 100.30000001192093,
+                "toSecondFrameMs": 195.80000001192093
+              },
+              {
+                "start": 14607.300000011921,
+                "toInputMs": 90.19999998807907,
+                "toFrameMs": 92,
+                "toSecondFrameMs": 96.69999998807907
+              },
+              {
+                "start": 14757.300000011921,
+                "toInputMs": 4.199999988079071,
+                "toFrameMs": 5.5,
+                "toSecondFrameMs": 15
+              },
+              {
+                "start": 14820.800000011921,
+                "toInputMs": 4.899999976158142,
+                "toFrameMs": 6,
+                "toSecondFrameMs": 15.800000011920929
+              },
+              {
+                "start": 14887.800000011921,
+                "toInputMs": 8.599999964237213,
+                "toFrameMs": 9.800000011920929,
+                "toSecondFrameMs": 15.599999964237213
+              },
+              {
+                "start": 14956.899999976158,
+                "toInputMs": 6,
+                "toFrameMs": 7.700000047683716,
+                "toSecondFrameMs": 38.700000047683716
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              116,
+              72,
+              110,
+              104,
+              99,
+              94,
+              91,
+              72,
+              98,
+              95
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 841.6000000238419,
+            "lastKeyToCommitMs": 851.9000000357628,
+            "lastKeyToPreviewMs": 867.9000000357628,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 3,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 92.2,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3382.5,
+          "editorMs": 9779.300000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 13791.399999976158,
+                "toInputMs": 23.80000001192093,
+                "toFrameMs": 27.69999998807907,
+                "toSecondFrameMs": 89.19999998807907
+              },
+              {
+                "start": 13882.599999964237,
+                "toInputMs": 97.20000004768372,
+                "toFrameMs": 99.5,
+                "toSecondFrameMs": 193.5
+              },
+              {
+                "start": 14082.899999976158,
+                "toInputMs": 95.60000002384186,
+                "toFrameMs": 97.69999998807907,
+                "toSecondFrameMs": 104.69999998807907
+              },
+              {
+                "start": 14237.899999976158,
+                "toInputMs": 3.400000035762787,
+                "toFrameMs": 4.100000023841858,
+                "toSecondFrameMs": 39
+              },
+              {
+                "start": 14300,
+                "toInputMs": 3.800000011920929,
+                "toFrameMs": 15.300000011920929,
+                "toSecondFrameMs": 31.599999964237213
+              },
+              {
+                "start": 14365.399999976158,
+                "toInputMs": 6.600000023841858,
+                "toFrameMs": 17.600000023841858,
+                "toSecondFrameMs": 33.19999998807907
+              },
+              {
+                "start": 14435.300000011921,
+                "toInputMs": 8.299999952316284,
+                "toFrameMs": 40.89999997615814,
+                "toSecondFrameMs": 44.69999998807907
+              },
+              {
+                "start": 14534.199999988079,
+                "toInputMs": 6.800000011920929,
+                "toFrameMs": 8.5,
+                "toSecondFrameMs": 41.89999997615814
+              }
+            ],
+            "stringifyMs": [
+              0.19999998807907104,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              62,
+              98,
+              97,
+              86,
+              89,
+              89
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 845.8000000119209,
+            "lastKeyToCommitMs": 863.1000000238419,
+            "lastKeyToPreviewMs": 955.3000000119209,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 3,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 102.2,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3368.199999988079,
+          "editorMs": 11366.800000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 15863.800000011921,
+                "toInputMs": 99.19999998807907,
+                "toFrameMs": 103.39999997615814,
+                "toSecondFrameMs": 114.09999996423721
+              },
+              {
+                "start": 16065.199999988079,
+                "toInputMs": 97,
+                "toFrameMs": 98.60000002384186,
+                "toSecondFrameMs": 102.80000001192093
+              },
+              {
+                "start": 16220.800000011921,
+                "toInputMs": 5.800000011920929,
+                "toFrameMs": 7.599999964237213,
+                "toSecondFrameMs": 44
+              },
+              {
+                "start": 16289,
+                "toInputMs": 10,
+                "toFrameMs": 72.30000001192093,
+                "toSecondFrameMs": 80.10000002384186
+              },
+              {
+                "start": 16420.80000001192,
+                "toInputMs": 45.69999998807907,
+                "toFrameMs": 48,
+                "toSecondFrameMs": 54.89999997615814
+              },
+              {
+                "start": 16564.30000001192,
+                "toInputMs": 8.399999976158142,
+                "toFrameMs": 10.199999988079071,
+                "toSecondFrameMs": 21
+              },
+              {
+                "start": 16667.600000023842,
+                "toInputMs": 9.399999976158142,
+                "toFrameMs": 18.099999964237213,
+                "toSecondFrameMs": 94.29999995231628
+              },
+              {
+                "start": 16775.80000001192,
+                "toInputMs": 11.599999964237213,
+                "toFrameMs": 13.899999976158142,
+                "toSecondFrameMs": 89.09999996423721
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0
+            ],
+            "documentToJsonMs": [
+              0.30000001192092896
+            ],
+            "longTasksMs": [
+              171,
+              98,
+              68,
+              76,
+              94,
+              90,
+              93
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 835.5,
+            "lastKeyToCommitMs": 895,
+            "lastKeyToPreviewMs": 997.1999999880791,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 4,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 83.4,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3886.5,
+          "editorMs": 12400.5,
+          "input": {
+            "keys": [
+              {
+                "start": 15994,
+                "toInputMs": 22.100000023841858,
+                "toFrameMs": 26.899999976158142,
+                "toSecondFrameMs": 93.19999998807907
+              },
+              {
+                "start": 16180.399999976158,
+                "toInputMs": 10.100000023841858,
+                "toFrameMs": 12.200000047683716,
+                "toSecondFrameMs": 102
+              },
+              {
+                "start": 16284.899999976158,
+                "toInputMs": 4.400000035762787,
+                "toFrameMs": 5.100000023841858,
+                "toSecondFrameMs": 17.700000047683716
+              },
+              {
+                "start": 16351.199999988079,
+                "toInputMs": 7.100000023841858,
+                "toFrameMs": 8.600000023841858,
+                "toSecondFrameMs": 29.900000035762787
+              },
+              {
+                "start": 16419.30000001192,
+                "toInputMs": 6.899999976158142,
+                "toFrameMs": 8.300000011920929,
+                "toSecondFrameMs": 61.69999998807907
+              },
+              {
+                "start": 16486.80000001192,
+                "toInputMs": 7.399999976158142,
+                "toFrameMs": 9.099999964237213,
+                "toSecondFrameMs": 16
+              },
+              {
+                "start": 16583.5,
+                "toInputMs": 3.399999976158142,
+                "toFrameMs": 4,
+                "toSecondFrameMs": 5.699999988079071
+              },
+              {
+                "start": 16643.399999976158,
+                "toInputMs": 2.600000023841858,
+                "toFrameMs": 3.300000011920929,
+                "toSecondFrameMs": 8.900000035762787
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              65,
+              99,
+              80,
+              100
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 838.1000000238419,
+            "lastKeyToCommitMs": 854.2000000476837,
+            "lastKeyToPreviewMs": 937.6000000238419,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 4,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 89.3,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2690.199999988079,
+          "editorMs": 8993.699999988079,
+          "input": {
+            "keys": [
+              {
+                "start": 11805.5,
+                "toInputMs": 99.60000002384186,
+                "toFrameMs": 103.10000002384186,
+                "toSecondFrameMs": 176
+              },
+              {
+                "start": 11984.800000011921,
+                "toInputMs": 94.5,
+                "toFrameMs": 96.39999997615814,
+                "toSecondFrameMs": 101.69999998807907
+              },
+              {
+                "start": 12139.300000011921,
+                "toInputMs": 40.19999998807907,
+                "toFrameMs": 41.80000001192093,
+                "toSecondFrameMs": 46.60000002384186
+              },
+              {
+                "start": 12242.100000023842,
+                "toInputMs": 7.099999964237213,
+                "toFrameMs": 8.199999988079071,
+                "toSecondFrameMs": 37.69999998807907
+              },
+              {
+                "start": 12309,
+                "toInputMs": 7.100000023841858,
+                "toFrameMs": 8.5,
+                "toSecondFrameMs": 13.100000023841858
+              },
+              {
+                "start": 12382,
+                "toInputMs": 6.300000011920929,
+                "toFrameMs": 7.900000035762787,
+                "toSecondFrameMs": 17.5
+              },
+              {
+                "start": 12478,
+                "toInputMs": 5.5,
+                "toFrameMs": 6.300000011920929,
+                "toSecondFrameMs": 8.100000023841858
+              },
+              {
+                "start": 12541.300000011921,
+                "toInputMs": 2.300000011920929,
+                "toFrameMs": 2.899999976158142,
+                "toSecondFrameMs": 7.899999976158142
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.30000001192092896
+            ],
+            "documentToJsonMs": [
+              0.2999999523162842
+            ],
+            "longTasksMs": [
+              104,
+              66,
+              95,
+              82,
+              93
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 833.6999999880791,
+            "lastKeyToCommitMs": 853,
+            "lastKeyToPreviewMs": 942.3000000119209,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        }
+      ]
+    },
+    {
+      "notes": 1000,
+      "periodMs": 100,
+      "completePairs": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "interrupted": false,
+      "resourceLog": [
+        "end (64.0, 5182, 1) peak 79.0 lowMiB 5121 pauses 3 seconds 130"
+      ],
+      "mediansCompletePairs": {
+        "before": {
+          "commitToCardMs": 48.4,
+          "lastKeyToCommitMs": 884.0
+        },
+        "after": {
+          "commitToCardMs": 86.2,
+          "lastKeyToCommitMs": 887.5
+        }
+      },
+      "afterMinusBeforeMs": [
+        4.6,
+        -9.6,
+        -7.7,
+        85.3
+      ],
+      "medianPairedDifferenceMs": -1.55,
+      "samples": [
+        {
+          "variant": "before",
+          "pair": 1,
+          "notes": 1000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 83.1,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2973.599999964237,
+          "editorMs": 6284,
+          "input": {
+            "keys": [
+              {
+                "start": 9805.300000011921,
+                "toInputMs": 100,
+                "toFrameMs": 104.5,
+                "toSecondFrameMs": 165.79999995231628
+              },
+              {
+                "start": 9975.800000011921,
+                "toInputMs": 102.89999997615814,
+                "toFrameMs": 103.59999996423721,
+                "toSecondFrameMs": 193.0999999642372
+              },
+              {
+                "start": 10173.699999988079,
+                "toInputMs": 8,
+                "toFrameMs": 9.300000011920929,
+                "toSecondFrameMs": 16.399999976158142
+              },
+              {
+                "start": 10242.399999976158,
+                "toInputMs": 28.900000035762787,
+                "toFrameMs": 30.100000023841858,
+                "toSecondFrameMs": 33.5
+              },
+              {
+                "start": 10331.199999988079,
+                "toInputMs": 5,
+                "toFrameMs": 5.899999976158142,
+                "toSecondFrameMs": 9
+              },
+              {
+                "start": 10397.099999964237,
+                "toInputMs": 7.300000011920929,
+                "toFrameMs": 10.400000035762787,
+                "toSecondFrameMs": 26.30000001192093
+              },
+              {
+                "start": 10464.5,
+                "toInputMs": 11.099999964237213,
+                "toFrameMs": 12.699999988079071,
+                "toSecondFrameMs": 25.19999998807907
+              },
+              {
+                "start": 10534.899999976158,
+                "toInputMs": 3.600000023841858,
+                "toFrameMs": 5.800000011920929,
+                "toSecondFrameMs": 35.19999998807907
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0
+            ],
+            "documentToJsonMs": [
+              0.3999999761581421
+            ],
+            "longTasksMs": [
+              105,
+              62,
+              104,
+              78,
+              95,
+              89
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 847.6000000238419,
+            "lastKeyToCommitMs": 856,
+            "lastKeyToPreviewMs": 939.1000000238419,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 1,
+          "notes": 1000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 87.7,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2999.100000023842,
+          "editorMs": 8511.699999988079,
+          "input": {
+            "keys": [
+              {
+                "start": 10011,
+                "toInputMs": 18,
+                "toFrameMs": 82.5,
+                "toSecondFrameMs": 88.89999997615814
+              },
+              {
+                "start": 10194.199999988079,
+                "toInputMs": 10.300000011920929,
+                "toFrameMs": 12,
+                "toSecondFrameMs": 18.80000001192093
+              },
+              {
+                "start": 10264.899999976158,
+                "toInputMs": 33.10000002384186,
+                "toFrameMs": 34.80000001192093,
+                "toSecondFrameMs": 40.90000003576279
+              },
+              {
+                "start": 10359.899999976158,
+                "toInputMs": 33.10000002384186,
+                "toFrameMs": 34.40000003576279,
+                "toSecondFrameMs": 39
+              },
+              {
+                "start": 10454.199999988079,
+                "toInputMs": 8.400000035762787,
+                "toFrameMs": 9.600000023841858,
+                "toSecondFrameMs": 42.10000002384186
+              },
+              {
+                "start": 10522.899999976158,
+                "toInputMs": 7.300000011920929,
+                "toFrameMs": 8.700000047683716,
+                "toSecondFrameMs": 13.300000011920929
+              },
+              {
+                "start": 10597.300000011921,
+                "toInputMs": 7.399999976158142,
+                "toFrameMs": 9.199999988079071,
+                "toSecondFrameMs": 96.09999996423721
+              },
+              {
+                "start": 10696.300000011921,
+                "toInputMs": 6.399999976158142,
+                "toFrameMs": 7.800000011920929,
+                "toSecondFrameMs": 17.599999964237213
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0
+            ],
+            "documentToJsonMs": [
+              0.5
+            ],
+            "longTasksMs": [
+              66,
+              50,
+              81,
+              85
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 847,
+            "lastKeyToCommitMs": 910.3000000119209,
+            "lastKeyToPreviewMs": 998,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 2,
+          "notes": 1000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 84.7,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2197.199999988079,
+          "editorMs": 5188.599999964237,
+          "input": {
+            "keys": [
+              {
+                "start": 8311.699999988079,
+                "toInputMs": 102.60000002384186,
+                "toFrameMs": 105.5,
+                "toSecondFrameMs": 172.89999997615814
+              },
+              {
+                "start": 8490.099999964237,
+                "toInputMs": 97.80000001192093,
+                "toFrameMs": 99.10000002384186,
+                "toSecondFrameMs": 109.70000004768372
+              },
+              {
+                "start": 8646.5,
+                "toInputMs": 3.099999964237213,
+                "toFrameMs": 3.800000011920929,
+                "toSecondFrameMs": 32.5
+              },
+              {
+                "start": 8707.699999988079,
+                "toInputMs": 1.899999976158142,
+                "toFrameMs": 9.899999976158142,
+                "toSecondFrameMs": 24.69999998807907
+              },
+              {
+                "start": 9053.800000011921,
+                "toInputMs": 4.299999952316284,
+                "toFrameMs": 5.399999976158142,
+                "toSecondFrameMs": 12.099999964237213
+              },
+              {
+                "start": 9117.5,
+                "toInputMs": 3.099999964237213,
+                "toFrameMs": 3.800000011920929,
+                "toSecondFrameMs": 14.899999976158142
+              },
+              {
+                "start": 9180.399999976158,
+                "toInputMs": 9.5,
+                "toFrameMs": 11.300000011920929,
+                "toSecondFrameMs": 19.100000023841858
+              },
+              {
+                "start": 9248.800000011921,
+                "toInputMs": 3.199999988079071,
+                "toFrameMs": 4.399999976158142,
+                "toSecondFrameMs": 31.69999998807907
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0.09999996423721313
+            ],
+            "documentToJsonMs": [
+              0.40000003576278687
+            ],
+            "longTasksMs": [
+              106,
+              55,
+              99,
+              65,
+              89,
+              82,
+              87
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 848,
+            "lastKeyToCommitMs": 864.6999999880791,
+            "lastKeyToPreviewMs": 949.3999999761581,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 2,
+          "notes": 1000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 94.3,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3279.699999988079,
+          "editorMs": 7400.699999988079,
+          "input": {
+            "keys": [
+              {
+                "start": 9689.5,
+                "toInputMs": 83.89999997615814,
+                "toFrameMs": 85.89999997615814,
+                "toSecondFrameMs": 94.89999997615814
+              },
+              {
+                "start": 9877.300000011921,
+                "toInputMs": 95.79999995231628,
+                "toFrameMs": 97.69999998807907,
+                "toSecondFrameMs": 105.19999998807907
+              },
+              {
+                "start": 10035.699999988079,
+                "toInputMs": 37.39999997615814,
+                "toFrameMs": 39.89999997615814,
+                "toSecondFrameMs": 47.30000001192093
+              },
+              {
+                "start": 10134.699999988079,
+                "toInputMs": 36.30000001192093,
+                "toFrameMs": 38,
+                "toSecondFrameMs": 43.69999998807907
+              },
+              {
+                "start": 10233.399999976158,
+                "toInputMs": 6.5,
+                "toFrameMs": 7.900000035762787,
+                "toSecondFrameMs": 37.40000003576279
+              },
+              {
+                "start": 10302.399999976158,
+                "toInputMs": 7.600000023841858,
+                "toFrameMs": 9.100000023841858,
+                "toSecondFrameMs": 13.699999988079071
+              },
+              {
+                "start": 10375.099999964237,
+                "toInputMs": 7.400000035762787,
+                "toFrameMs": 15.300000011920929,
+                "toSecondFrameMs": 30.80000001192093
+              },
+              {
+                "start": 10474.5,
+                "toInputMs": 8,
+                "toFrameMs": 16.399999976158142,
+                "toSecondFrameMs": 31.69999998807907
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0
+            ],
+            "documentToJsonMs": [
+              0.2999999523162842
+            ],
+            "longTasksMs": [
+              87,
+              97,
+              53,
+              89,
+              97,
+              85
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 846.3999999761581,
+            "lastKeyToCommitMs": 912,
+            "lastKeyToPreviewMs": 1006.3000000119209,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 3,
+          "notes": 1000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 13.7,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2417.699999988079,
+          "editorMs": 7213,
+          "input": {
+            "keys": [
+              {
+                "start": 10106.399999976158,
+                "toInputMs": 170.30000001192093,
+                "toFrameMs": 176.69999998807907,
+                "toSecondFrameMs": 193.69999998807907
+              },
+              {
+                "start": 10383.599999964237,
+                "toInputMs": 97.10000002384186,
+                "toFrameMs": 98.80000001192093,
+                "toSecondFrameMs": 104.20000004768372
+              },
+              {
+                "start": 10542,
+                "toInputMs": 33.09999996423721,
+                "toFrameMs": 35.80000001192093,
+                "toSecondFrameMs": 42.80000001192093
+              },
+              {
+                "start": 10638.199999988079,
+                "toInputMs": 44.10000002384186,
+                "toFrameMs": 45.60000002384186,
+                "toSecondFrameMs": 51.39999997615814
+              },
+              {
+                "start": 10773.199999988079,
+                "toInputMs": 8,
+                "toFrameMs": 10.300000011920929,
+                "toSecondFrameMs": 15.899999976158142
+              },
+              {
+                "start": 10843.899999976158,
+                "toInputMs": 31.80000001192093,
+                "toFrameMs": 33.40000003576279,
+                "toSecondFrameMs": 38
+              },
+              {
+                "start": 10936.699999988079,
+                "toInputMs": 40.39999997615814,
+                "toFrameMs": 42.5,
+                "toSecondFrameMs": 47.60000002384186
+              },
+              {
+                "start": 11039.599999964237,
+                "toInputMs": 36.80000001192093,
+                "toFrameMs": 37.90000003576279,
+                "toSecondFrameMs": 43
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.5
+            ],
+            "longTasksMs": [
+              177,
+              98,
+              56,
+              89,
+              90
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 872.5,
+            "lastKeyToCommitMs": 935.2000000476837,
+            "lastKeyToPreviewMs": 948.9000000357628,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 3,
+          "notes": 1000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 6,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3520.099999964237,
+          "editorMs": 7883.899999976158,
+          "input": {
+            "keys": [
+              {
+                "start": 10925.299999952316,
+                "toInputMs": 82.70000004768372,
+                "toFrameMs": 86.80000001192093,
+                "toSecondFrameMs": 161.5
+              },
+              {
+                "start": 11186.799999952316,
+                "toInputMs": 102,
+                "toFrameMs": 103.20000004768372,
+                "toSecondFrameMs": 197
+              },
+              {
+                "start": 11387.199999988079,
+                "toInputMs": 7.399999976158142,
+                "toFrameMs": 96.89999997615814,
+                "toSecondFrameMs": 115.39999997615814
+              },
+              {
+                "start": 11543,
+                "toInputMs": 42,
+                "toFrameMs": 43.19999998807907,
+                "toSecondFrameMs": 47.09999996423721
+              },
+              {
+                "start": 11645.699999988079,
+                "toInputMs": 5.399999976158142,
+                "toFrameMs": 6.5,
+                "toSecondFrameMs": 10.099999964237213
+              },
+              {
+                "start": 11711.099999964237,
+                "toInputMs": 4.800000011920929,
+                "toFrameMs": 5.800000011920929,
+                "toSecondFrameMs": 8.900000035762787
+              },
+              {
+                "start": 11774.799999952316,
+                "toInputMs": 7.700000047683716,
+                "toFrameMs": 9.400000035762787,
+                "toSecondFrameMs": 14.400000035762787
+              },
+              {
+                "start": 11842.899999976158,
+                "toInputMs": 6.600000023841858,
+                "toFrameMs": 8.600000023841858,
+                "toSecondFrameMs": 40.69999998807907
+              }
+            ],
+            "stringifyMs": [
+              0.09999996423721313,
+              0.09999996423721313
+            ],
+            "documentToJsonMs": [
+              0.40000003576278687
+            ],
+            "longTasksMs": [
+              86,
+              65,
+              103,
+              92,
+              78,
+              100,
+              90
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 848.3999999761581,
+            "lastKeyToCommitMs": 856,
+            "lastKeyToPreviewMs": 862,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 4,
+          "notes": 1000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 96.4,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3205,
+          "editorMs": 7682.300000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 9988.099999964237,
+                "toInputMs": 31.80000001192093,
+                "toFrameMs": 34.200000047683716,
+                "toSecondFrameMs": 91.90000003576279
+              },
+              {
+                "start": 10175.899999976158,
+                "toInputMs": 103.19999998807907,
+                "toFrameMs": 105,
+                "toSecondFrameMs": 114.40000003576279
+              },
+              {
+                "start": 10375,
+                "toInputMs": 4.699999988079071,
+                "toFrameMs": 15.699999988079071,
+                "toSecondFrameMs": 31.80000001192093
+              },
+              {
+                "start": 10439.5,
+                "toInputMs": 6.5,
+                "toFrameMs": 8.199999988079071,
+                "toSecondFrameMs": 32.80000001192093
+              },
+              {
+                "start": 10506.699999988079,
+                "toInputMs": 6.199999988079071,
+                "toFrameMs": 17.899999976158142,
+                "toSecondFrameMs": 33.5
+              },
+              {
+                "start": 10576.5,
+                "toInputMs": 6.599999964237213,
+                "toFrameMs": 8.099999964237213,
+                "toSecondFrameMs": 13.699999988079071
+              },
+              {
+                "start": 10643.399999976158,
+                "toInputMs": 33.30000001192093,
+                "toFrameMs": 34.60000002384186,
+                "toSecondFrameMs": 39
+              },
+              {
+                "start": 10737.800000011921,
+                "toInputMs": 34.39999997615814,
+                "toFrameMs": 35.799999952316284,
+                "toSecondFrameMs": 40.19999998807907
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0
+            ],
+            "documentToJsonMs": [
+              0.6000000238418579
+            ],
+            "longTasksMs": [
+              56,
+              104,
+              76,
+              85,
+              95
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 874,
+            "lastKeyToCommitMs": 956.5,
+            "lastKeyToPreviewMs": 1052.8999999761581,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 4,
+          "notes": 1000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 11.1,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3617.899999976158,
+          "editorMs": 8105.300000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 11211.699999988079,
+                "toInputMs": 27.600000023841858,
+                "toFrameMs": 29,
+                "toSecondFrameMs": 87.80000001192093
+              },
+              {
+                "start": 11395.5,
+                "toInputMs": 10.399999976158142,
+                "toFrameMs": 11.5,
+                "toSecondFrameMs": 17.69999998807907
+              },
+              {
+                "start": 11466.399999976158,
+                "toInputMs": 29.5,
+                "toFrameMs": 31.100000023841858,
+                "toSecondFrameMs": 36.19999998807907
+              },
+              {
+                "start": 11556.5,
+                "toInputMs": 8.199999988079071,
+                "toFrameMs": 10.199999988079071,
+                "toSecondFrameMs": 42.69999998807907
+              },
+              {
+                "start": 11625.099999964237,
+                "toInputMs": 6.200000047683716,
+                "toFrameMs": 7.5,
+                "toSecondFrameMs": 12.200000047683716
+              },
+              {
+                "start": 11700.800000011921,
+                "toInputMs": 7.099999964237213,
+                "toFrameMs": 12.899999976158142,
+                "toSecondFrameMs": 28.099999964237213
+              },
+              {
+                "start": 11765.099999964237,
+                "toInputMs": 33.40000003576279,
+                "toFrameMs": 34.200000047683716,
+                "toSecondFrameMs": 36.10000002384186
+              },
+              {
+                "start": 11856.5,
+                "toInputMs": 6,
+                "toFrameMs": 7.699999988079071,
+                "toSecondFrameMs": 11.300000011920929
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0
+            ],
+            "documentToJsonMs": [
+              0.30000001192092896
+            ],
+            "longTasksMs": [
+              55,
+              52,
+              86,
+              102
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 843,
+            "lastKeyToCommitMs": 855.8999999761581,
+            "lastKeyToPreviewMs": 867,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        }
+      ]
+    },
+    {
+      "notes": 10000,
+      "periodMs": 20,
+      "completePairs": [
+        1,
+        2,
+        3
+      ],
+      "interrupted": true,
+      "resourceLog": [
+        "stop (88.0, 6237, 1)",
+        "end (88.0, 6291, 1) peak 88.0 lowMiB 4606 pauses 12 seconds 173"
+      ],
+      "mediansCompletePairs": {
+        "before": {
+          "commitToCardMs": 118.3,
+          "lastKeyToCommitMs": 958.2
+        },
+        "after": {
+          "commitToCardMs": 138.8,
+          "lastKeyToCommitMs": 976.4
+        }
+      },
+      "afterMinusBeforeMs": [
+        41.5,
+        -184.0,
+        21.6
+      ],
+      "medianPairedDifferenceMs": 21.6,
+      "samples": [
+        {
+          "variant": "before",
+          "pair": 1,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 118.3,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2786.300000011921,
+          "editorMs": 8400.100000023842,
+          "input": {
+            "keys": [
+              {
+                "start": 11020.900000035763,
+                "toInputMs": 46.5,
+                "toFrameMs": 48.39999997615814,
+                "toSecondFrameMs": 81.30000001192093
+              },
+              {
+                "start": 11182.200000047684,
+                "toInputMs": 24.599999964237213,
+                "toFrameMs": 38.5,
+                "toSecondFrameMs": 59.299999952316284
+              },
+              {
+                "start": 11321,
+                "toInputMs": 20.900000035762787,
+                "toFrameMs": 22,
+                "toSecondFrameMs": 41.5
+              },
+              {
+                "start": 11402.700000047684,
+                "toInputMs": 5,
+                "toFrameMs": 6,
+                "toSecondFrameMs": 19.899999976158142
+              },
+              {
+                "start": 11480.200000047684,
+                "toInputMs": 6.899999976158142,
+                "toFrameMs": 11,
+                "toSecondFrameMs": 40.09999996423721
+              },
+              {
+                "start": 11547.200000047684,
+                "toInputMs": 5.899999976158142,
+                "toFrameMs": 14.5,
+                "toSecondFrameMs": 33.19999998807907
+              },
+              {
+                "start": 11615.5,
+                "toInputMs": 5.900000035762787,
+                "toFrameMs": 24.80000001192093,
+                "toSecondFrameMs": 29.600000023841858
+              },
+              {
+                "start": 11683.400000035763,
+                "toInputMs": 22,
+                "toFrameMs": 22.80000001192093,
+                "toSecondFrameMs": 58.09999996423721
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0
+            ],
+            "documentToJsonMs": [
+              0.30000001192092896
+            ],
+            "longTasksMs": [
+              60,
+              76
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 898.0999999642372,
+            "lastKeyToCommitMs": 958.1999999880791,
+            "lastKeyToPreviewMs": 1076.5,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 1,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 159.8,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 1391.3999999761581,
+          "editorMs": 9415.800000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 11312.699999988079,
+                "toInputMs": 42.19999998807907,
+                "toFrameMs": 44.40000003576279,
+                "toSecondFrameMs": 78.90000003576279
+              },
+              {
+                "start": 11494.300000011921,
+                "toInputMs": 20.69999998807907,
+                "toFrameMs": 22.599999964237213,
+                "toSecondFrameMs": 56.39999997615814
+              },
+              {
+                "start": 11575,
+                "toInputMs": 16.399999976158142,
+                "toFrameMs": 17.69999998807907,
+                "toSecondFrameMs": 35.69999998807907
+              },
+              {
+                "start": 11650,
+                "toInputMs": 6,
+                "toFrameMs": 7.300000011920929,
+                "toSecondFrameMs": 21.100000023841858
+              },
+              {
+                "start": 11715.399999976158,
+                "toInputMs": 5.300000011920929,
+                "toFrameMs": 7.100000023841858,
+                "toSecondFrameMs": 18.400000035762787
+              },
+              {
+                "start": 11789.199999988079,
+                "toInputMs": 4.600000023841858,
+                "toFrameMs": 12.100000023841858,
+                "toSecondFrameMs": 28.30000001192093
+              },
+              {
+                "start": 11851.899999976158,
+                "toInputMs": 5.400000035762787,
+                "toFrameMs": 20.600000023841858,
+                "toSecondFrameMs": 39.5
+              },
+              {
+                "start": 11934.600000023842,
+                "toInputMs": 21.599999964237213,
+                "toFrameMs": 23.299999952316284,
+                "toSecondFrameMs": 37.39999997615814
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.09999996423721313
+            ],
+            "documentToJsonMs": [
+              0.20000004768371582
+            ],
+            "longTasksMs": [
+              78
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 919.5999999642372,
+            "lastKeyToCommitMs": 976.3999999761581,
+            "lastKeyToPreviewMs": 1136.199999988079,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 2,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 98.0,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2256.899999976158,
+          "editorMs": 6355.099999964237,
+          "input": {
+            "keys": [
+              {
+                "start": 9434.599999964237,
+                "toInputMs": 40.200000047683716,
+                "toFrameMs": 42.30000001192093,
+                "toSecondFrameMs": 122.10000002384186
+              },
+              {
+                "start": 9654.300000011921,
+                "toInputMs": 26.799999952316284,
+                "toFrameMs": 28.099999964237213,
+                "toSecondFrameMs": 59.799999952316284
+              },
+              {
+                "start": 9740.399999976158,
+                "toInputMs": 16.80000001192093,
+                "toFrameMs": 18.19999998807907,
+                "toSecondFrameMs": 35.40000003576279
+              },
+              {
+                "start": 9818.399999976158,
+                "toInputMs": 21.19999998807907,
+                "toFrameMs": 22.5,
+                "toSecondFrameMs": 40.10000002384186
+              },
+              {
+                "start": 9914.800000011921,
+                "toInputMs": 6.199999988079071,
+                "toFrameMs": 20.099999964237213,
+                "toSecondFrameMs": 25.399999976158142
+              },
+              {
+                "start": 9995.599999964237,
+                "toInputMs": 19.200000047683716,
+                "toFrameMs": 20.80000001192093,
+                "toSecondFrameMs": 38.90000003576279
+              },
+              {
+                "start": 10094.800000011921,
+                "toInputMs": 27.19999998807907,
+                "toFrameMs": 28.299999952316284,
+                "toSecondFrameMs": 33.09999996423721
+              },
+              {
+                "start": 10182.699999988079,
+                "toInputMs": 2.5,
+                "toFrameMs": 4,
+                "toSecondFrameMs": 11.600000023841858
+              }
+            ],
+            "stringifyMs": [
+              0.09999996423721313,
+              0
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              52,
+              59,
+              56,
+              120
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 877.6999999880791,
+            "lastKeyToCommitMs": 935.5,
+            "lastKeyToPreviewMs": 1033.5,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 2,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 282.0,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2657.399999976158,
+          "editorMs": 8998,
+          "input": {
+            "keys": [
+              {
+                "start": 12756.899999976158,
+                "toInputMs": 82.69999998807907,
+                "toFrameMs": 107.69999998807907,
+                "toSecondFrameMs": 238.19999998807907
+              },
+              {
+                "start": 13036.399999976158,
+                "toInputMs": 22.19999998807907,
+                "toFrameMs": 23.100000023841858,
+                "toSecondFrameMs": 81.60000002384186
+              },
+              {
+                "start": 13216,
+                "toInputMs": 21.30000001192093,
+                "toFrameMs": 22.19999998807907,
+                "toSecondFrameMs": 39.19999998807907
+              },
+              {
+                "start": 13296.599999964237,
+                "toInputMs": 3.300000011920929,
+                "toFrameMs": 4.900000035762787,
+                "toSecondFrameMs": 21.100000023841858
+              },
+              {
+                "start": 13360.399999976158,
+                "toInputMs": 4.600000023841858,
+                "toFrameMs": 5.900000035762787,
+                "toSecondFrameMs": 34.30000001192093
+              },
+              {
+                "start": 13426.899999976158,
+                "toInputMs": 15,
+                "toFrameMs": 29,
+                "toSecondFrameMs": 34.69999998807907
+              },
+              {
+                "start": 13518.899999976158,
+                "toInputMs": 40.60000002384186,
+                "toFrameMs": 42,
+                "toSecondFrameMs": 58.60000002384186
+              },
+              {
+                "start": 13655.5,
+                "toInputMs": 6.5,
+                "toFrameMs": 21,
+                "toSecondFrameMs": 59.80000001192093
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0.10000002384185791
+            ],
+            "documentToJsonMs": [
+              0.2999999523162842
+            ],
+            "longTasksMs": [
+              118,
+              52,
+              59,
+              61,
+              82,
+              78
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 924,
+            "lastKeyToCommitMs": 1000.6999999880791,
+            "lastKeyToPreviewMs": 1282.699999988079,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "before",
+          "pair": 3,
+          "notes": 10000,
+          "build": "646bbd414952c0510d49320786347f00fb7819cb0901dee4bf99f7381c7561fe",
+          "commitToCardMs": 117.2,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 2774.5,
+          "editorMs": 9716.800000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 12879,
+                "toInputMs": 34.5,
+                "toFrameMs": 36.30000001192093,
+                "toSecondFrameMs": 54.200000047683716
+              },
+              {
+                "start": 13013.400000035763,
+                "toInputMs": 24.30000001192093,
+                "toFrameMs": 25,
+                "toSecondFrameMs": 40.5
+              },
+              {
+                "start": 13094.700000047684,
+                "toInputMs": 2.899999976158142,
+                "toFrameMs": 12.399999976158142,
+                "toSecondFrameMs": 29
+              },
+              {
+                "start": 13155.700000047684,
+                "toInputMs": 16.5,
+                "toFrameMs": 17.799999952316284,
+                "toSecondFrameMs": 21.299999952316284
+              },
+              {
+                "start": 13232.100000023842,
+                "toInputMs": 6,
+                "toFrameMs": 21.30000001192093,
+                "toSecondFrameMs": 25.399999976158142
+              },
+              {
+                "start": 13296.400000035763,
+                "toInputMs": 4.599999964237213,
+                "toFrameMs": 5.5,
+                "toSecondFrameMs": 17.099999964237213
+              },
+              {
+                "start": 13361.800000011921,
+                "toInputMs": 11.199999988079071,
+                "toFrameMs": 12.5,
+                "toSecondFrameMs": 31.400000035762787
+              },
+              {
+                "start": 13431.600000023842,
+                "toInputMs": 2.5,
+                "toFrameMs": 8.699999988079071,
+                "toSecondFrameMs": 25.399999976158142
+              }
+            ],
+            "stringifyMs": [
+              0,
+              0.09999996423721313
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              61,
+              57
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 860.8000000119209,
+            "lastKeyToCommitMs": 886.8000000119209,
+            "lastKeyToPreviewMs": 1004,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 3,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 138.8,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 6757.400000035763,
+          "editorMs": 13100.100000023842,
+          "input": {
+            "keys": [
+              {
+                "start": 16382.200000047684,
+                "toInputMs": 55.09999996423721,
+                "toFrameMs": 57.69999998807907,
+                "toSecondFrameMs": 133.5
+              },
+              {
+                "start": 16617.30000001192,
+                "toInputMs": 20.900000035762787,
+                "toFrameMs": 21.600000023841858,
+                "toSecondFrameMs": 58.40000003576279
+              },
+              {
+                "start": 16716.30000001192,
+                "toInputMs": 4.100000023841858,
+                "toFrameMs": 16.5,
+                "toSecondFrameMs": 33.30000001192093
+              },
+              {
+                "start": 16781.30000001192,
+                "toInputMs": 5.100000023841858,
+                "toFrameMs": 14.400000035762787,
+                "toSecondFrameMs": 17.900000035762787
+              },
+              {
+                "start": 16957.100000023842,
+                "toInputMs": 23.30000001192093,
+                "toFrameMs": 24.899999976158142,
+                "toSecondFrameMs": 59.30000001192093
+              },
+              {
+                "start": 17057.30000001192,
+                "toInputMs": 20.100000023841858,
+                "toFrameMs": 22,
+                "toSecondFrameMs": 58.5
+              },
+              {
+                "start": 17140.600000023842,
+                "toInputMs": 38.10000002384186,
+                "toFrameMs": 39.80000001192093,
+                "toSecondFrameMs": 59.39999997615814
+              },
+              {
+                "start": 17260.200000047684,
+                "toInputMs": 17.19999998807907,
+                "toFrameMs": 18.599999964237213,
+                "toSecondFrameMs": 55.69999998807907
+              }
+            ],
+            "stringifyMs": [
+              0.10000002384185791,
+              0.19999998807907104
+            ],
+            "documentToJsonMs": [
+              0.30000001192092896
+            ],
+            "longTasksMs": [
+              58,
+              99,
+              58,
+              62,
+              60,
+              104
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 937.1999999880791,
+            "lastKeyToCommitMs": 1040.2999999523163,
+            "lastKeyToPreviewMs": 1179.0999999642372,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        },
+        {
+          "variant": "after",
+          "pair": 4,
+          "notes": 10000,
+          "build": "e6f30141394f0913c30507f4dc0193c53e27b11b3de83b01a0faa4dccb27db85",
+          "commitToCardMs": 99.5,
+          "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
+          "switchMs": [],
+          "shellMs": 3679.300000011921,
+          "editorMs": 9200.800000011921,
+          "input": {
+            "keys": [
+              {
+                "start": 11983.300000011921,
+                "toInputMs": 36.90000003576279,
+                "toFrameMs": 54.5,
+                "toSecondFrameMs": 73.40000003576279
+              },
+              {
+                "start": 12117.200000047684,
+                "toInputMs": 2.599999964237213,
+                "toFrameMs": 3.099999964237213,
+                "toSecondFrameMs": 4.5
+              },
+              {
+                "start": 12179,
+                "toInputMs": 3.5,
+                "toFrameMs": 7.5,
+                "toSecondFrameMs": 23.900000035762787
+              },
+              {
+                "start": 12239.800000011921,
+                "toInputMs": 2.900000035762787,
+                "toFrameMs": 13.400000035762787,
+                "toSecondFrameMs": 29.69999998807907
+              },
+              {
+                "start": 12302,
+                "toInputMs": 4.300000011920929,
+                "toFrameMs": 4.900000035762787,
+                "toSecondFrameMs": 14.900000035762787
+              },
+              {
+                "start": 12364,
+                "toInputMs": 3.600000023841858,
+                "toFrameMs": 5.100000023841858,
+                "toSecondFrameMs": 13.5
+              },
+              {
+                "start": 12426.700000047684,
+                "toInputMs": 2.399999976158142,
+                "toFrameMs": 3,
+                "toSecondFrameMs": 10.399999976158142
+              },
+              {
+                "start": 12486.5,
+                "toInputMs": 2.300000011920929,
+                "toFrameMs": 16.700000047683716,
+                "toSecondFrameMs": 33.10000002384186
+              }
+            ],
+            "stringifyMs": [
+              0.09999996423721313,
+              0
+            ],
+            "documentToJsonMs": [
+              0.19999998807907104
+            ],
+            "longTasksMs": [
+              60
+            ],
+            "metadataReads": [
+              {
+                "method": "get",
+                "rows": 1
+              }
+            ],
+            "proseMirrorHook": true,
+            "lastKeyToWriteMs": 858.5,
+            "lastKeyToCommitMs": 953.3000000119209,
+            "lastKeyToPreviewMs": 1052.800000011921,
+            "paragraphs": 3,
+            "operations": 1,
+            "revision": 2
+          }
+        }
+      ]
+    }
+  ]
+}
