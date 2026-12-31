@@ -358,3 +358,18 @@ it('N3 keeps an offscreen height when a dirty note is acknowledged without a vis
   render(conflict)
   expect(list.scrollTop).toBe(46 * 4000 + 7)
 })
+
+it('does not force a row or viewport measurement on a same-position preview update', () => {
+  const { list, render, row, resize, viewportReads } = setup()
+  resize(row(0), 88)
+  const read = vi.spyOn(row(0), 'getBoundingClientRect')
+  viewportReads.mockClear()
+  const edited = notes.slice()
+  edited[0] = { ...notes[0], preview: 'New text' }
+  render(edited)
+  expect(read).not.toHaveBeenCalled()
+  expect(viewportReads).not.toHaveBeenCalled()
+  expect(list.scrollTop).toBe(0)
+  resize(row(0), 110)
+  expect(row(0).getAttribute('data-row-id')).toBe(notes[0].id)
+})

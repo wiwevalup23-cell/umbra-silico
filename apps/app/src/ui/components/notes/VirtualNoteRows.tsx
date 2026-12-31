@@ -24,6 +24,7 @@ const THRESHOLD = 100
 
 type Measurement = { note: NoteListItem; height: number }
 type Geometry = {
+  committed?: RowOffsets
   rows: Map<NoteId, Measurement>
   gap: number
   padding: number
@@ -41,7 +42,7 @@ function estimateHeight(note: NoteListItem) {
 // Fenwick tree of row heights, excluding grid gaps. Build once per result set.
 // Point measurements, offsets and locating a pixel each take O(log n).
 class RowOffsets {
-  readonly indices = new Map<NoteId, number>()
+  readonly indices: ReadonlyMap<NoteId, number>
   private readonly tree: Float64Array
   private readonly heights: Float64Array
   readonly measured = new Map<NoteId, Measurement>()
@@ -54,10 +55,34 @@ class RowOffsets {
     this.notes = notes
     this.gap = geometry.gap
     this.padding = geometry.padding
+    // A new snapshot usually changes only one preview. Share the immutable
+    // id index, but never mutate a committed tree during a concurrent render.
+    const prior = geometry.committed
+    if (prior && prior.notes.length === notes.length &&
+        geometry.presentationKey === presentationKey &&
+        notes.every((note, i) => note === prior.notes[i] || note.id === prior.notes[i].id)) {
+      this.indices = prior.indices
+      this.tree = prior.tree.slice()
+      this.heights = prior.heights.slice()
+      notes.forEach((note, index) => {
+        if (note === prior.notes[index]) return
+        const known = geometry.rows.get(note.id)
+        if (!known || !sameHeight(note, known.note)) {
+          if (known) this.changed.add(note.id)
+          this.setHeight(index, estimateHeight(note))
+        }
+      })
+      for (const [id, known] of geometry.rows) {
+        if (!this.changed.has(id)) this.measured.set(id, known)
+      }
+      return
+    }
+    const indices = new Map<NoteId, number>()
+    this.indices = indices
     this.tree = new Float64Array(notes.length + 1)
     this.heights = new Float64Array(notes.length)
     notes.forEach((note, index) => {
-      this.indices.set(note.id, index)
+      indices.set(note.id, index)
       const known = geometry.rows.get(note.id)
       if (known && geometry.presentationKey === presentationKey && sameHeight(note, known.note)) {
         this.measured.set(note.id, known)
@@ -115,8 +140,7 @@ class RowOffsets {
   }
 }
 
-// A changed card can have exactly the same height, in which case a live
-// ResizeObserver won't report it again. Read only those mounted cards.
+// Full invalidation (font/width change) or browsers without ResizeObserver.
 function measureMounted(list: HTMLUListElement, layout: RowOffsets, changed?: Set<NoteId>) {
   list.querySelectorAll<HTMLElement>('li[data-row-index]').forEach(row => {
     if (changed && !changed.has(row.dataset.rowId as NoteId)) return
@@ -170,10 +194,26 @@ export function VirtualNoteRows({
   useLayoutEffect(() => {
     // Only publish committed measurements. A filtered, deleted or newly
     // locked row must not keep an obsolete card in the cache.
+    const list = listRef.current ?? parent.current
+    if (list && layout.changed.size) {
+      const resize = observer.current
+      if (!resize) measureMounted(list, layout, layout.changed)
+      else {
+        // Use the previous height until the next delivery. Re-observing also
+        // delivers a sample when the new text occupies exactly the same space.
+        list.querySelectorAll<HTMLElement>('li[data-row-index]').forEach(row => {
+          const id = row.dataset.rowId as NoteId
+          if (!layout.changed.has(id)) return
+          const known = geometry.rows.get(id)
+          if (known) layout.measure(Number(row.dataset.rowIndex), known.height)
+          resize.unobserve(row)
+          resize.observe(row)
+        })
+      }
+    }
+    geometry.committed = layout
     geometry.rows = layout.measured
     geometry.presentationKey = presentationKey
-    const list = listRef.current ?? parent.current
-    if (list && layout.changed.size) measureMounted(list, layout, layout.changed)
   }, [geometry, layout, listRef, presentationKey])
 
   const sync = useCallback((top: number, force = false) => {
@@ -328,6 +368,19 @@ export function VirtualNoteRows({
     const reset = !last || last.key !== viewKey || last.layout !== layout
     // A passive window refill needs no synchronous layout read after mounting.
     if (!reset && !jump && !correction.current && last.selected === activeNoteId) return
+    const anchor = anchors.current.get(viewKey)
+    if (last && last.key === viewKey && last.selected === activeNoteId &&
+        !jump && !correction.current && !isSearchPending && observer.current &&
+        anchor && last.layout.indices === layout.indices && viewport.current) {
+      // No scroll correction is necessary if the same note stayed at the
+      // same pixel. A size change will be reconciled by the live observer.
+      const first = layout.indices.get(anchor.id)
+      if (first !== undefined && layout.top(first) + anchor.delta === anchor.top) {
+        previous.current = { layout, key: viewKey, selected: activeNoteId }
+        sync(anchor.top)
+        return
+      }
+    }
     const list = listRef.current ?? parent.current
     if (!list) return
     viewport.current = list.clientHeight
